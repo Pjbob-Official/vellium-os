@@ -1,0 +1,8 @@
+{
+  "KPlugin": {
+    "Id": "Vellium",
+    "Name": "Vellium",
+    "Authors": [{ "Name": "Vellium OS" }],
+    "License": "CC-BY-SA-4.0"
+  }
+}

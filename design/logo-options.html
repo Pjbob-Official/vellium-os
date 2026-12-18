@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vellium VM logo</title>
+<style>
+  :root{--bg:#050505;--card:#0c0c0d;--line:#1f2023;--text:#f2f3f5;--dim:#8d9096}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#18181a,var(--bg));color:var(--text);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+  main{max-width:1400px;margin:auto;padding:40px 32px 60px}
+  h1{margin:0 0 6px;font-size:26px;letter-spacing:.32em;font-weight:600;
+    background:linear-gradient(180deg,#fff,#9a9ca0 55%,#e8e9eb);-webkit-background-clip:text;color:transparent}
+  p.sub{color:var(--dim);margin:0 0 26px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(560px,1fr));gap:22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .card canvas.big{display:block;width:100%;aspect-ratio:16/9}
+  .meta{display:flex;align-items:center;gap:14px;padding:12px 16px}
+  .num{font-weight:700;font-size:18px;min-width:22px}
+  .name{font-weight:600}.desc{color:var(--dim);font-size:13px}
+  .icons{margin-left:auto;display:flex;gap:10px;align-items:center}
+  .icons canvas{border-radius:12px;background:#000;border:1px solid var(--line)}
+  @media (max-width:640px){main{padding:24px 16px}.grid{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+  <h1>VELLIUM · VM LOGO</h1>
+  <p class="sub">Obsidian colours. The small squares on the right show it at app-icon and taskbar size. Tell Claude the number.</p>
+  <div class="grid" id="g"></div>
+</main>
+<script src="lib/vellium.js"></script>
+<script>
+const OPTS = [
+  ['VM-frame', 'V inside the M', 'The V becomes the middle of an M; two stems close it in.'],
+  ['VM-crest', 'Crest', 'Same idea, but the M stems rise above the V and lean out like a crown.'],
+  ['VM-pair', 'Side by side', 'A V and an M next to each other in the same blade style.'],
+  ['V', 'Old V (for comparison)', 'What it was before.'],
+];
+V.setAccent('obsidian');
+const g = document.getElementById('g');
+OPTS.forEach(([logo, name, desc], i) => {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.innerHTML = `<canvas class="big" width="1920" height="1080"></canvas>
+    <div class="meta"><span class="num">${i < 3 ? i + 1 : '–'}</span><div><div class="name">${name}</div><div class="desc">${desc}</div></div>
+    <div class="icons"><canvas class="ic" width="128" height="128" style="width:64px;height:64px"></canvas><canvas class="ic" width="64" height="64" style="width:32px;height:32px"></canvas></div></div>`;
+  g.appendChild(c);
+  V.useLogo(logo);
+  const big = c.querySelector('canvas.big').getContext('2d');
+  V.bg(big, { lift: 1 });
+  const es = 150 * Math.min(1, 1.45 / V.LOGO_HALFW);
+  V.drawEmblem(big, 960, 470, es, { gemGlow: 1, seam: 0.7, sweep: 0.9, sweepA: 0.25 });
+  V.flare(big, ...V.gemPos(960, 470, es), 0.12);
+  V.drawWordmark(big, 'VELLIUM', 960, 760, 54);
+  V.vignette(big, 0.75);
+  c.querySelectorAll('canvas.ic').forEach(ic => {
+    const x = ic.getContext('2d');
+    const s = ic.width * 0.36 / Math.max(1, V.LOGO_HALFW * 0.85);
+    x.fillStyle = '#0b0b0c'; x.fillRect(0, 0, ic.width, ic.height);
+    V.drawEmblem(x, ic.width / 2, ic.height / 2, s, { gemGlow: 1, rim: 0.4 });
+  });
+});
+</script>
+</body></html>

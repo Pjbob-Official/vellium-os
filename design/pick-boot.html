@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vellium — pick a boot-up</title>
+<style>
+  :root{--bg:#06080b;--card:#0d1117;--line:#1c2430;--text:#e7eef6;--dim:#8b98a8;--accent:#9fdcff}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#141b25,var(--bg));color:var(--text);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+  header{padding:40px 32px 8px;max-width:1500px;margin:auto}
+  h1{margin:0;font-size:28px;letter-spacing:.32em;font-weight:600;
+    background:linear-gradient(180deg,#fff,#9aa7b6 55%,#dfe8f1);-webkit-background-clip:text;color:transparent}
+  h2{max-width:1500px;margin:36px auto 0;padding:0 32px;font-size:13px;letter-spacing:.25em;color:var(--dim);font-weight:600}
+  p.sub{color:var(--dim);margin:6px 0 0}
+  .grid{max-width:1500px;margin:auto;padding:20px 32px 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;
+    transition:transform .15s,border-color .15s,box-shadow .15s}
+  .card:hover{transform:translateY(-2px);border-color:#2f4256;box-shadow:0 10px 40px rgba(80,170,255,.08)}
+  .card video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+  .meta{padding:12px 14px 14px;display:flex;gap:12px;align-items:baseline}
+  .num{font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;font-size:18px;min-width:28px}
+  .name{font-weight:600}
+  .desc{color:var(--dim);font-size:13px}
+  .jgrid{max-width:1500px;margin:auto;padding:20px 32px 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .jcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;gap:12px;align-items:center;cursor:pointer}
+  .jcard:hover{border-color:#2f4256}
+  .play{width:40px;height:40px;border-radius:50%;flex:none;border:1px solid #3a5068;display:grid;place-items:center;color:var(--accent);font-size:14px}
+  .jcard.on .play{background:var(--accent);color:#06080b}
+  #big{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:5}
+  #big video{width:min(92vw,160vh);aspect-ratio:16/9;background:#000;border-radius:8px}
+  #big .cap{color:var(--dim)}
+  @media (max-width:500px){header,.grid,.jgrid,h2{padding-left:16px;padding-right:16px}}
+</style></head>
+<body>
+<header>
+  <h1>VELLIUM</h1>
+  <p class="sub">Hover a card to play it. Click to watch full screen (with sound off; the jingle gets added after you pick). Tell Claude the number you like.</p>
+</header>
+<h2>BOOT-UP ANIMATIONS</h2>
+<div class="grid" id="boot"></div>
+<h2>4-NOTE JINGLES</h2>
+<div class="jgrid" id="jing"></div>
+<div id="big"><video id="bigv" controls autoplay loop></video><div class="cap" id="bigc"></div></div>
+<script>
+const BOOT = [
+  ['01-forge', 'Forge', 'Molten line traces the V, floods white-hot, cools into chrome'],
+  ['02-liquid', 'Liquid Chrome', 'Mercury droplets drift together and settle into the logo'],
+  ['03-sweep', 'Light Sweep', 'Rises from the dark, a light sweep turns it to chrome'],
+  ['04-laser', 'Laser Etch', 'A laser burns the outline into brushed metal'],
+  ['05-shards', 'Shards', 'Chrome fragments fly in and lock together with a hit'],
+  ['06-stamp', 'Die Stamp', 'SLAM: pressed into a steel sheet, dust and all'],
+  ['07-particles', 'Coalesce', 'A vortex of silver dust condenses into the logo'],
+  ['08-iris', 'Aperture', 'A chrome iris spins open on a glowing core'],
+  ['09-circuit', 'Power On', 'Energy races along traces and powers the V up'],
+  ['10-orbit', 'Orbit', 'Chrome rings spin, collapse to a point and burst out'],
+];
+const JING = [
+  ['01-crystal-rise', 'Crystal Rise', 'bright bells climbing up'],
+  ['02-forge-strike', 'Forge Strike', 'struck metal, heavy'],
+  ['03-glacier', 'Glacier', 'slow glass chimes + soft pad'],
+  ['04-power-up', 'Power Up', 'snappy console-style rise'],
+  ['05-vault', 'Vault', 'deep hit, then a chime answers'],
+  ['06-chrome-bloom', 'Chrome Bloom', 'dreamy, shimmering'],
+  ['07-pulse', 'Pulse', 'quick polished chiptune'],
+  ['08-resolve', 'Resolve', 'falls from high and lands home'],
+  ['09-edge', 'Edge', 'dark and moody'],
+  ['10-ascend', 'Ascend', 'heroic open fifths'],
+];
+const boot = document.getElementById('boot');
+BOOT.forEach(([f, name, desc], i) => {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.innerHTML = `<video src="out/${f}.mp4" poster="out/${f}.jpg" muted loop playsinline preload="metadata"></video>
+    <div class="meta"><span class="num">${i + 1}</span><div><div class="name">${name}</div><div class="desc">${desc}</div></div></div>`;
+  const v = c.querySelector('video');
+  c.onmouseenter = () => { v.currentTime = 0; v.play(); };
+  c.onmouseleave = () => { v.pause(); };
+  c.onclick = () => { bigv.src = `out/${f}.mp4`; bigc.textContent = `${i + 1}. ${name}  (click outside to close)`; big.style.display = 'flex'; };
+  boot.appendChild(c);
+});
+big.onclick = e => { if (e.target === big) { bigv.pause(); big.style.display = 'none'; } };
+const jing = document.getElementById('jing');
+const audio = new Audio();
+let on = null;
+JING.forEach(([f, name, desc], i) => {
+  const c = document.createElement('div');
+  c.className = 'jcard';
+  c.innerHTML = `<div class="play">&#9654;</div><div><div class="name"><span class="num" style="font-size:15px">${i + 1}</span> ${name}</div><div class="desc">${desc}</div></div>`;
+  c.onclick = () => {
+    if (on) on.classList.remove('on');
+    audio.src = `jingles/out/${f}.mp3`; audio.currentTime = 0; audio.play();
+    on = c; c.classList.add('on');
+  };
+  jing.appendChild(c);
+});
+audio.onended = () => { if (on) on.classList.remove('on'); };
+</script>
+</body></html>

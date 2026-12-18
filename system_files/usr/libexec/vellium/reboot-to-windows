@@ -1,0 +1,11 @@
+#!/bin/bash
+# Reboot into Windows once: set the firmware's one-time "BootNext" to Windows Boot
+# Manager, then restart. The next normal restart shows the Vellium boot picker again.
+set -e
+num=$(efibootmgr | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\}[[:space:]]\{1,\}Windows Boot Manager.*/\1/p' | head -n1)
+if [ -z "$num" ]; then
+  echo "Windows Boot Manager not found" >&2
+  exit 1
+fi
+efibootmgr --bootnext "$num" >/dev/null
+systemctl reboot

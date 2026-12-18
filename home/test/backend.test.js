@@ -1,0 +1,46 @@
+// Backend test against a fake home folder (Steam library + .desktop apps). node test/backend.test.js
+const fs = require('fs'), path = require('path'), os = require('os'), assert = require('assert');
+const H = fs.mkdtempSync(path.join(os.tmpdir(), 'vellium-home-test-'));
+process.env.HOME = H;
+const w = (p, s) => { fs.mkdirSync(path.dirname(path.join(H, p)), { recursive: true }); fs.writeFileSync(path.join(H, p), s); };
+const steam = '.local/share/Steam';
+const lib2 = path.join(H, 'Games/SteamLibrary');
+w(`${steam}/steamapps/libraryfolders.vdf`, `"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"${H}/${steam}"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"${lib2}"\n\t}\n}\n`);
+const acf = (id, name, lp) => `"AppState"\n{\n\t"appid"\t\t"${id}"\n\t"name"\t\t"${name}"\n\t"LastPlayed"\t\t"${lp}"\n}\n`;
+w(`${steam}/steamapps/appmanifest_322170.acf`, acf(322170, 'Geometry Dash', 1700000000));
+w(`${steam}/steamapps/appmanifest_1493710.acf`, acf(1493710, 'Proton Experimental', 0));
+w(`${steam}/steamapps/appmanifest_960090.acf`, acf(960090, 'Bloons TD 6', 1700005000));
+w('Games/SteamLibrary/steamapps/appmanifest_391540.acf', acf(391540, 'Undertale \\"Remix\\"', 1600000000));
+w(`${steam}/appcache/librarycache/322170_library_600x900.jpg`, 'x');
+w(`${steam}/appcache/librarycache/960090/abc123/library_600x900.jpg`, 'x');
+w(`${steam}/appcache/librarycache/960090/library_hero.jpg`, 'x');
+const desk = (n, c, exec = 'x') => `[Desktop Entry]\nType=Application\nName=${n}\nExec=${exec}\nCategories=${c}\n\n[Desktop Action new]\nName=Other\n`;
+w('.local/share/applications/com.discordapp.Discord.desktop', desk('Discord', 'Network;'));
+w('.local/share/applications/org.prismlauncher.PrismLauncher.desktop', desk('Prism Launcher', 'Game;'));
+w('.local/share/applications/org.libretro.RetroArch.desktop', desk('RetroArch', 'Game;Emulator;'));
+w('.local/share/applications/steam_app_322170.desktop', desk('Geometry Dash', 'Game;', 'steam steam://rungameid/322170'));
+w('.local/share/applications/hidden.desktop', '[Desktop Entry]\nType=Application\nName=Hidden\nNoDisplay=true\n');
+w('.local/share/applications/org.gnome.Calculator.desktop', desk('Calculator', 'Utility;'));
+
+const B = require('../backend/linux');
+(async () => {
+  const { games, apps } = await B.getLibrary();
+  const byName = n => games.find(g => g.name === n);
+  assert.deepStrictEqual(games.map(g => g.name).sort(), ['Bloons TD 6', 'Geometry Dash', 'Minecraft', 'Undertale "Remix"']);
+  assert.ok(!byName('Proton Experimental'), 'Proton is a tool, not a game');
+  assert.strictEqual(byName('Geometry Dash').lastPlayed, 1700000000);
+  assert.ok(byName('Geometry Dash').art.portrait.endsWith('322170_library_600x900.jpg'), 'flat art layout');
+  assert.ok(byName('Bloons TD 6').art.portrait.includes('/960090/abc123/'), 'nested art layout');
+  assert.ok(byName('Bloons TD 6').art.hero.endsWith('960090/library_hero.jpg'));
+  assert.strictEqual(byName('Minecraft').note, 'Prism Launcher');
+  assert.ok(apps.find(a => a.name === 'Discord' && a.kind === 'quick'));
+  assert.ok(apps.find(a => a.name === 'RetroArch' && a.kind === 'emulator'));
+  assert.ok(apps.find(a => a.name === 'Calculator' && a.kind === 'app'));
+  assert.ok(!apps.find(a => a.name === 'Hidden'));
+  await B.saveSettings({ theme: 'cobalt' });
+  assert.strictEqual((await B.getSettings()).theme, 'cobalt');
+  const st = await B.getStats();
+  assert.ok(typeof st.cpu === 'number' && st.ram.total > 0);
+  console.log('backend OK:', games.length, 'games,', apps.length, 'apps');
+  fs.rmSync(H, { recursive: true, force: true });
+})().catch(e => { console.error('FAIL', e.message); process.exit(1); });

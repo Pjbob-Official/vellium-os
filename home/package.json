@@ -1,0 +1,15 @@
+{
+  "name": "vellium-home",
+  "productName": "Vellium Home",
+  "version": "0.1.0",
+  "description": "The Vellium OS launcher shown after boot",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/backend.test.js"
+  },
+  "devDependencies": {
+    "electron": "33.2.1"
+  }
+}

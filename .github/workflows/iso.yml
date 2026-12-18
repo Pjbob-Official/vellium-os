@@ -1,0 +1,41 @@
+# Makes the USB installer (.iso) from the latest image. Run it by hand from the Actions tab.
+name: Build installer ISO
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+      - name: Lowercase image repo
+        run: echo "IMAGE_REPO=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - name: Build ISO
+        id: iso
+        uses: jasonn3/build-container-installer@v1.5.0
+        with:
+          arch: x86_64
+          image_name: vellium-os
+          image_repo: ${{ env.IMAGE_REPO }}
+          image_tag: latest
+          version: 44
+          variant: Kinoite
+          iso_name: vellium-os.iso
+          enable_flatpak_dependencies: false
+      - name: Upload ISO
+        uses: actions/upload-artifact@v7
+        with:
+          name: vellium-os-iso
+          path: |
+            ${{ steps.iso.outputs.iso_path }}/${{ steps.iso.outputs.iso_name }}
+            ${{ steps.iso.outputs.iso_path }}/${{ steps.iso.outputs.iso_name }}-CHECKSUM
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

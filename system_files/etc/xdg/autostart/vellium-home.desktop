@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Vellium Home
+Comment=Start the Vellium launcher when you sign in
+Exec=/usr/bin/vellium-home
+NoDisplay=true
+X-KDE-autostart-phase=2

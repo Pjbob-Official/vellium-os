@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Vellium Home
+Comment=The Vellium game launcher
+Exec=/usr/bin/vellium-home
+Icon=vellium
+Categories=Game;
+StartupNotify=false

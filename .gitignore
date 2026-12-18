@@ -1,0 +1,8 @@
+# local-only notes and tools
+CLAUDE.md
+design/tools/open-page.sh
+.DS_Store
+node_modules/
+# renders (rebuild with design/tools/render.mjs and jingles/make_jingles.py)
+design/out/
+design/jingles/out/

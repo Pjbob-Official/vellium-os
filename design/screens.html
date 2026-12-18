@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vellium screens</title>
+<style>
+  :root{--bg:#06080b;--card:#0d1117;--line:#1c2430;--text:#e7eef6;--dim:#8b98a8;--accent:#9fdcff}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#141b25,var(--bg));color:var(--text);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+  main{max-width:1200px;margin:auto;padding:40px 32px 60px}
+  h1{margin:0 0 6px;font-size:28px;letter-spacing:.32em;font-weight:600;
+    background:linear-gradient(180deg,#fff,#9aa7b6 55%,#dfe8f1);-webkit-background-clip:text;color:transparent}
+  p.sub{color:var(--dim);margin:0 0 28px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:28px}
+  video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+  .meta{padding:14px 18px}
+  .name{font-weight:600;letter-spacing:.08em}
+  .desc{color:var(--dim);font-size:14px}
+  @media (max-width:500px){main{padding:24px 16px}}
+</style></head>
+<body><main>
+  <h1>VELLIUM</h1>
+  <p class="sub">The three system screens. Sound on for boot and shutdown.</p>
+  <section><video src="out/vellium-boot.mp4" controls preload="metadata" poster="out/09-circuit.jpg"></video>
+    <div class="meta"><div class="name">BOOT-UP</div><div class="desc">Power On + the 8-note jingle (slower, drier), playing from 2.5 s to 7 s.</div></div></section>
+  <section><video src="out/vellium-shutdown.mp4" controls preload="metadata" poster="out/shutdown.jpg"></video>
+    <div class="meta"><div class="name">SHUTDOWN</div><div class="desc">Power On in reverse: name un-types, power drains, pulses flow out, gem goes out last. Soft falling chime.</div></div></section>
+  <section><video src="out/update.mp4" controls preload="metadata" poster="out/update.jpg"></video>
+    <div class="meta"><div class="name">UPDATE</div><div class="desc">Silent. Progress bar built like a Power On trace, with steps and %. Preview runs 0 → 100% then restarts.</div></div></section>
+</main></body></html>

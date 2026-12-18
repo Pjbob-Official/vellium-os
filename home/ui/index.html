@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vellium Home</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="stage">
+  <div class="top glass">
+    <div class="brand"><canvas id="topEm" width="128" height="80"></canvas>VELLIUM</div>
+    <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" class="f" placeholder="Search games and apps"></label>
+    <div class="spacer"></div>
+    <div class="chip f" id="perfChip" tabindex="0"><span class="dot"></span>PERFORMANCE MODE</div>
+    <div class="stat">GPU <b id="gpuT">--</b></div><div class="stat">CPU <b id="cpuT">--</b></div>
+    <div class="clock" id="clock">--:--</div>
+    <div class="avatar metal" id="avatar">T</div>
+  </div>
+  <div class="rail glass" id="rail"></div>
+
+  <section class="page" id="home"><div class="grid" id="homeGrid"></div></section>
+  <section class="page" id="library"></section>
+  <section class="page" id="settings"></section>
+
+  <div class="overlay" id="power"><div class="pmenu glass" id="pmenu"></div></div>
+  <div class="glass" id="toast"></div>
+  <div id="intro"><video id="introV" src="media/startup.mp4" playsinline></video><div class="skip">PRESS ANY BUTTON TO SKIP</div></div>
+</div>
+<script src="brand/vellium.js"></script>
+<script src="themes.js"></script>
+<script src="art.js"></script>
+<script src="mock.js"></script>
+<script src="app.js"></script>
+</body></html>

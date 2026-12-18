@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Vellium first login
+Exec=/usr/libexec/vellium/firstlogin
+NoDisplay=true
+X-KDE-autostart-phase=1

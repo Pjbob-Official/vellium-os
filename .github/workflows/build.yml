@@ -1,0 +1,41 @@
+# Builds the Vellium OS image and pushes it to GitHub's container registry.
+name: Build image
+on:
+  push:
+    branches: [main]
+    paths: ['Containerfile', 'home/**', 'system_files/**', 'build_files/**', 'design/lib/**', '.github/workflows/build.yml']
+  schedule:
+    - cron: '30 6 * * *'   # daily, to pick up Bazzite + Fedora updates
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Free disk space (the base image is big)
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+      - uses: actions/checkout@v7
+      - name: Lowercase image name
+        run: echo "IMAGE_REPO=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - name: Build
+        id: build
+        uses: redhat-actions/buildah-build@v3
+        with:
+          containerfiles: ./Containerfile
+          image: vellium-os
+          tags: latest ${{ github.sha }}
+          oci: false
+      - name: Push
+        uses: redhat-actions/push-to-registry@v3
+        with:
+          image: ${{ steps.build.outputs.image }}
+          tags: ${{ steps.build.outputs.tags }}
+          registry: ${{ env.IMAGE_REPO }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}

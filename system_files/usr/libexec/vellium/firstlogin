@@ -1,0 +1,10 @@
+#!/bin/bash
+# Runs once per user at first sign-in: dark everything + the Vellium wallpaper.
+# (Vellium is dark only. No light mode, ever.)
+done_flag="$HOME/.config/vellium/firstlogin-done"
+[ -e "$done_flag" ] && exit 0
+mkdir -p "$(dirname "$done_flag")"
+command -v plasma-apply-colorscheme >/dev/null && plasma-apply-colorscheme BreezeDark
+command -v plasma-apply-wallpaperimage >/dev/null && plasma-apply-wallpaperimage /usr/share/wallpapers/Vellium
+command -v kwriteconfig6 >/dev/null && kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image /usr/share/wallpapers/Vellium
+touch "$done_flag"
