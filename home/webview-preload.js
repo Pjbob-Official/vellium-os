@@ -17,6 +17,22 @@ const AD_SELECTORS = [
   'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"]',
 ];
 
+// Block mode on YouTube: hide its ad boxes outright (sponsored results, banners, overlays, promos)
+const YT_AD_BOXES = ['ytd-ad-slot-renderer', 'ytd-in-feed-ad-layout-renderer', 'ytd-banner-promo-renderer', '#masthead-ad', 'ytd-promoted-sparkles-web-renderer',
+  'ytd-display-ad-renderer', 'ytd-companion-slot-renderer', '#player-ads', '.ytp-ad-overlay-container', '.ytp-ad-message-container', 'ytd-statement-banner-renderer',
+  'ytd-primetime-promo-renderer', 'tp-yt-paper-dialog:has(ytd-mealbar-promo-renderer)', 'ytd-mealbar-promo-renderer', 'ytd-rich-item-renderer:has(ytd-ad-slot-renderer)',
+  'ytd-search-pyv-renderer', 'ytd-promoted-video-renderer', 'ytd-reel-video-renderer:has(.ytd-ad-slot-renderer)'];
+function hideYtBoxes() {
+  const add = () => {
+    if (document.getElementById('vellium-ytads')) return;
+    const st = document.createElement('style');
+    st.id = 'vellium-ytads';
+    st.textContent = `${YT_AD_BOXES.join(',\n')} { display: none !important; }`;
+    (document.head || document.documentElement).appendChild(st);
+  };
+  if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+}
+
 function stealth() {
   // off-screen, not hidden: width/height stay real, so "is the ad visible / zero-sized?" checks pass
   const css = `${AD_SELECTORS.join(',\n')} { position: absolute !important; left: -100000px !important; top: -100000px !important; pointer-events: none !important; }`;
@@ -105,6 +121,6 @@ function report(msg) { if (reported) return; reported = true; try { ipcRenderer.
 if (mode === 'stealth') stealth();
 if (mode !== 'off' && /(^|\.)youtube\.com$/.test(location.hostname)) {
   // Block: remove the ads (fast, but YouTube can notice). Stealth: ads really play, muted + covered.
-  if (mode === 'block') { try { webFrame.executeJavaScript(YT_PRUNE); } catch (e) { report('prune inject failed: ' + e.message); } }
+  if (mode === 'block') { try { webFrame.executeJavaScript(YT_PRUNE); } catch (e) { report('prune inject failed: ' + e.message); } hideYtBoxes(); }
   youtubeAds(mode === 'block');
 }

@@ -25,7 +25,8 @@ function logError(where, e) {
 }
 process.on('uncaughtException', e => logError('uncaught', e));
 ipcMain.on('vellium:adlog', (_e, msg) => logError('adblock', msg)); // one line per page at most
-process.on('unhandledRejection', e => logError('unhandled', e));
+// Ghostery's YouTube scriptlets are refused by YouTube's Trusted Types; harmless (our preload does that job)
+process.on('unhandledRejection', e => { if (!/Script failed to execute/.test(String(e && e.message))) logError('unhandled', e); });
 
 // ---------- settings (main process owns them; every window gets changes) ----------
 async function loadSettings() {
