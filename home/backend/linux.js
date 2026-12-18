@@ -178,12 +178,43 @@ function disk() {
   try { const s = fs.statfsSync(home()); return { total: s.blocks * s.bsize, used: (s.blocks - s.bavail) * s.bsize }; } catch (e) { return null; }
 }
 
+
+// ---------- music files ----------
+const AUDIO = /\.(mp3|m4a|aac|wav|flac|ogg)$/i;
+function findMusic(dirs) {
+  const out = [], seen = new Set();
+  const walk = (d, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of entries) {
+      if (out.length >= 500 || e.name.startsWith('.') || e.name === 'node_modules') continue;
+      const p = path.join(d, e.name);
+      if (e.isDirectory() && depth > 0) walk(p, depth - 1);
+      else if (e.isFile() && AUDIO.test(e.name) && !seen.has(e.name.toLowerCase())) {
+        seen.add(e.name.toLowerCase()); // same song saved in two folders shows once
+        out.push({ name: e.name.replace(AUDIO, ''), folder: path.basename(d), url: fileUrl(p), mtime: fs.statSync(p).mtimeMs });
+      }
+    }
+  };
+  for (const [d, depth] of dirs) walk(d, depth);
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+
 // ---------- settings ----------
 const settingsFile = () => path.join(home(), '.config/vellium/settings.json');
 
 // ---------- API ----------
 module.exports = {
-  parseVdf, parseDesktop, steamGames, fileUrl,
+  parseVdf, parseDesktop, steamGames, fileUrl, findMusic,
+  async getMusic() { return findMusic([[path.join(home(), 'Music'), 3], [path.join(home(), 'Desktop'), 1]]); },
+  async spotify(cmd) {
+    // MPRIS through playerctl (Spotify's Linux app supports it)
+    if (cmd !== 'status') { await run('playerctl', ['-p', 'spotify', { playpause: 'play-pause', next: 'next', previous: 'previous' }[cmd] || 'status']); return { ok: true }; }
+    const st = (await run('playerctl', ['-p', 'spotify', 'metadata', '--format', '{{status}}\t{{title}}\t{{artist}}\t{{mpris:artUrl}}'])) || '';
+    const installed = !!(await run('sh', ['-c', 'command -v spotify || flatpak info com.spotify.Client']));
+    const [status, track, artist, art] = st.trim().split('\t');
+    return { installed, running: !!st, playing: status === 'Playing', track, artist, art };
+  },
   async getSystem() {
     const pkg = JSON.parse(read(path.join(__dirname, '..', 'package.json')) || '{}');
     return { user: os.userInfo().username, hostname: os.hostname(), version: pkg.version || '0.0.0' };

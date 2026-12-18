@@ -128,10 +128,30 @@ let caffeinate = null;
 
 const settingsFile = () => appSupport('Vellium/settings.json');
 
+// Spotify (Mac app) through AppleScript
+const SPOTIFY = ['/Applications/Spotify.app', path.join(home(), 'Applications/Spotify.app')];
+const osa = script => run('osascript', ['-e', script]);
+
 module.exports = {
   async getSystem() {
     const pkg = JSON.parse(read(path.join(__dirname, '..', 'package.json')) || '{}');
     return { platform: 'mac', user: os.userInfo().username, hostname: os.hostname().replace(/\.local$/, ''), version: (pkg.version || '0.0.0') + ' for Mac' };
+  },
+  async getMusic() {
+    return linux.findMusic([[path.join(home(), 'Music'), 3], [path.join(home(), 'Desktop'), 1], [path.join(home(), 'song-remixes'), 2],
+      [path.join(home(), 'Documents/forsaken-lms-music'), 2], [path.join(home(), 'Downloads'), 1]]);
+  },
+  async spotify(cmd) {
+    if (!SPOTIFY.some(exists)) return { installed: false };
+    if (cmd !== 'status') {
+      await osa(`tell application "Spotify" to ${{ playpause: 'playpause', next: 'next track', previous: 'previous track' }[cmd] || 'playpause'}`);
+      return { ok: true };
+    }
+    const running = ((await osa('application "Spotify" is running')) || '').trim() === 'true';
+    if (!running) return { installed: true, running: false };
+    const out = (await osa('tell application "Spotify" to return (player state as string) & "\t" & name of current track & "\t" & artist of current track & "\t" & artwork url of current track')) || '';
+    const [state, track, artist, art] = out.trim().split('\t');
+    return { installed: true, running: true, playing: state === 'playing', track, artist, art };
   },
   async getLibrary() {
     const pw = patchworkApps();

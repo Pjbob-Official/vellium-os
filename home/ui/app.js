@@ -215,6 +215,8 @@ async function renderSettings() {
       ${isMac() ? '' : row('In-game overlay', 'FPS, frame time and temperatures in the corner while you play (MangoHud).', `<span class="toggle f ${st.overlay ? 'on' : ''}" tabindex="0" data-set="overlay"></span>`)}`;
   } else if (S.settingsTab === 'startup') {
     body = `<h2>STARTUP</h2><p class="lead">${isMac() ? 'What happens when Vellium Home opens.' : 'What happens when the computer turns on.'}</p>
+      ${isMac() ? row('OS mode', 'Home takes over the screen and blocks Cmd-Tab, like booting into Vellium. Emergency exit: Control + Option + Cmd + Q.', `<span class="toggle f ${st.osMode !== false ? 'on' : ''}" tabindex="0" data-osmode></span>`) : ''}
+      ${api.overlay ? row('Overlay key', 'Opens the overlay from anywhere. Change it in the overlay\'s Settings widget.', `<span class="btn line">${esc((st.overlayKey || '').replace('Alt', isMac() ? 'Option' : 'Alt').replace(/\+/g, ' + '))}</span>`) : ''}
       ${row('Startup video', 'Play the VM power-on video and jingle when Vellium starts.', `<span class="toggle f ${st.startupVideo ? 'on' : ''}" tabindex="0" data-set="startupVideo"></span>`)}
       ${isMac() ? '' : `${row('Start in', 'Which system the boot picker chooses when you don\'t press anything.', seg('bootDefault', [['vellium', 'Vellium'], ['windows', 'Windows'], ['last', 'Last used']]))}
       ${row('Boot picker wait', 'How long the picker waits before starting.', seg('bootTimeout', [[0, 'Skip'], [3, '3 s'], [5, '5 s'], [10, '10 s']]))}
@@ -231,6 +233,7 @@ async function renderSettings() {
   $('#settings').querySelectorAll('canvas[data-em]').forEach(c => { const keep = V.accent; V.setAccent(c.dataset.em); drawLogo(c, 0.3); V.accent = keep; });
   $('#settings').querySelectorAll('[data-set]').forEach(el => el.onclick = () => { S.settings[el.dataset.set] = !S.settings[el.dataset.set]; save(); renderSettings(); });
   $('#settings').querySelectorAll('[data-seg]').forEach(el => el.onclick = () => { const v = el.dataset.v; S.settings[el.dataset.seg] = isNaN(+v) ? v : +v; save(); renderSettings(); });
+  $('#settings').querySelectorAll('[data-osmode]').forEach(el => el.onclick = () => { S.settings.osMode = S.settings.osMode === false; save(); renderSettings(); });
   $('#settings').querySelectorAll('[data-act="perf"]').forEach(el => el.onclick = togglePerf);
   $('#settings').querySelectorAll('[data-act="windows"]').forEach(el => el.onclick = () => doPower('windows'));
   const ab = $('#aboutEm');
@@ -421,6 +424,12 @@ $('#intro').onclick = endIntro;
   tick(); setInterval(tick, 5000);
   pollStats(); setInterval(pollStats, 2000);
   requestAnimationFrame(pollPad);
+  if (api.onSettings) api.onSettings(st => {
+    const themeChanged = st.theme !== S.settings.theme;
+    S.settings = Object.assign({}, DEFAULTS, st);
+    if (themeChanged) { applyTheme(S.settings.theme); drawLogo($('#topEm'), 0.36); renderHome(); drawSpark(); }
+    if (S.page === 'settings') renderSettings();
+  });
   if (api.onFocus) api.onFocus(async () => { S.lib = await api.getLibrary(); if (S.page === 'home') renderHome(); });
   if (S.settings.startupVideo && !new URLSearchParams(location.search).has('nointro')) playIntro(); else focusFirst();
   document.fonts && document.fonts.ready.then(() => drawLogo($('#topEm'), 0.36));

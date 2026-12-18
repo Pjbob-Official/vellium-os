@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>New tab</title>
+<style>
+  html, body { margin: 0; height: 100%; background: radial-gradient(900px 500px at 50% -10%, #1a1a1c, #050505 60%, #000); color: #f2f3f5; font-family: Sora, Inter, -apple-system, sans-serif; color-scheme: dark; }
+  main { max-width: 760px; margin: 0 auto; padding: 9vh 24px 40px; display: flex; flex-direction: column; align-items: center; gap: 26px; }
+  canvas { width: 300px; height: 150px; }
+  form { width: 100%; }
+  input { width: 100%; height: 52px; border-radius: 26px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: #fff; padding: 0 24px; font: inherit; font-size: 16px; outline: none; box-sizing: border-box; }
+  input:focus { border-color: rgba(255,255,255,.4); box-shadow: 0 0 0 4px rgba(255,255,255,.06); }
+  .apps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; width: 100%; }
+  a { text-decoration: none; color: inherit; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; }
+  a span { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-weight: 800; font-size: 20px; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 8px 20px rgba(0,0,0,.4); }
+  a:hover span { transform: translateY(-2px); }
+</style></head>
+<body><main>
+  <canvas id="c" width="600" height="300"></canvas>
+  <form id="f"><input id="q" placeholder="Search the web" autofocus autocomplete="off"></form>
+  <div class="apps" id="apps"></div>
+</main>
+<script src="../brand/vellium.js"></script>
+<script>
+// Vellium Browser new-tab page: logo, search, our web apps + a few gaming sites.
+V.setAccent('obsidian');
+const x = document.getElementById('c').getContext('2d');
+V.drawEmblem(x, 300, 112, 70, { gemGlow: 1, rim: 0.5, seam: 0.5 });
+V.drawWordmark(x, 'VELLIUM', 300, 256, 26);
+document.getElementById('f').onsubmit = e => { e.preventDefault(); const q = document.getElementById('q').value.trim(); if (q) location.href = /^[^\s]+\.[a-z]{2,}/i.test(q) ? 'https://' + q.replace(/^https?:\/\//, '') : 'https://www.google.com/search?q=' + encodeURIComponent(q); };
+const LINKS = [['Keyfall', 'https://keyfall-main.pages.dev', '#38bdf8', '#0c2a4a'], ['Phonk Forge', 'https://phonkforge.pages.dev', '#a855f7', '#2a0b4a'],
+  ['Snowflakes', 'https://snowflakedictionary.pages.dev', '#bfe6ff', '#1e3a5c'], ['Bookmarklets', 'https://bookmarklet-stand.pages.dev/', '#f59e0b', '#4a2a00'],
+  ['Determination', 'https://determination-mods.pages.dev', '#ff1f3d', '#3a0510'], ['YouTube', 'https://www.youtube.com', '#ff2a2a', '#5a0606'],
+  ['YT Music', 'https://music.youtube.com', '#ff3d6e', '#4a0a1c'], ['Twitch', 'https://www.twitch.tv', '#9146ff', '#2a0d5c'],
+  ['ProtonDB', 'https://www.protondb.com', '#f86b2b', '#4a1a06'], ['GitHub', 'https://github.com', '#6e7681', '#161b22']];
+document.getElementById('apps').innerHTML = LINKS.map(([n, u, a, b]) => `<a href="${u}"><span style="background:linear-gradient(135deg,${a},${b})">${n[0]}</span>${n}</a>`).join('');
+</script>
+</body></html>

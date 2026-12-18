@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vellium Overlay</title>
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<div class="backdrop" id="bg"></div>
+<div class="bar" id="bar" hidden></div>
+<div class="hint" id="hint"></div>
+<script src="../brand/vellium.js"></script>
+<script src="../themes.js"></script>
+<script src="icons.js"></script>
+<script>
+// The blurred, dimmed layer behind the widgets (one per monitor). The main monitor also gets
+// the bar with a button for every widget. Clicking empty space or Esc closes the overlay.
+const api = window.vellium, ov = api.overlay;
+const primary = new URLSearchParams(location.search).get('primary') === '1';
+const LABELS = [['performance', 'Performance', 'bolt'], ['launch', 'Launch', 'rocket'], ['music', 'Music', 'music'],
+  ['browser', 'Browser', 'globe'], ['settings', 'Settings', 'gear'], ['power', 'Power', 'power']];
+const keyLabel = k => (k || '').replace('Alt', navigator.platform.includes('Mac') ? 'Option' : 'Alt').replace('Command', 'Cmd').replace(/\+/g, ' + ');
+function render(s) {
+  document.getElementById('hint').innerHTML = `<kbd>${keyLabel(s.key)}</kbd> or <kbd>Esc</kbd> to close`;
+  if (!primary) return;
+  const bar = document.getElementById('bar');
+  bar.hidden = false;
+  bar.innerHTML = `<canvas id="em" width="108" height="68"></canvas>
+    <button class="wbtn" id="home">${ICON('home')}Home</button><span class="sep"></span>
+    ${LABELS.map(([k, n, ic]) => `<button class="wbtn ${s.widgets[k].open ? 'on' : ''}" data-w="${k}">${ICON(ic)}${n}</button>`).join('')}
+    <span class="sep"></span><span class="clock" id="clock"></span>`;
+  const c = document.getElementById('em'), x = c.getContext('2d');
+  V.drawEmblem(x, c.width / 2, c.height / 2, c.height * 0.34, { gemGlow: 1, rim: 0.45, seam: 0.5 });
+  bar.querySelectorAll('[data-w]').forEach(b => b.onclick = () => ov.toggleWidget(b.dataset.w));
+  document.getElementById('home').onclick = () => ov.home();
+  tick();
+}
+function tick() { const c = document.getElementById('clock'); if (c) c.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+setInterval(tick, 10000);
+document.getElementById('bg').onclick = () => ov.close();
+addEventListener('keydown', e => { if (e.key === 'Escape') ov.close(); });
+(async () => {
+  applyTheme((await api.getSettings()).theme);
+  api.onSettings(s => { applyTheme(s.theme); ov.state().then(render); });
+  ov.onState(render);
+  render(await ov.state());
+})();
+</script>
+</body></html>
