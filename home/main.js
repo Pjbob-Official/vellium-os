@@ -10,18 +10,22 @@ app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
 const isMac = process.platform === 'darwin';
 const WINDOWED = !!process.env.VELLIUM_WINDOWED;
 const ESCAPE_KEY = 'Control+Alt+Command+Q'; // emergency exit on the Mac, always works
-const DEFAULTS = { osMode: true, overlayKey: isMac ? 'Alt+Tab' : 'Super+Tab', overlay: {} };
+// overlayLayout = widget positions/open/pinned (not 'overlay': that's Home's in-game FPS overlay switch)
+const DEFAULTS = { osMode: true, overlayKey: isMac ? 'Alt+Tab' : 'Super+Tab', overlayLayout: {} };
 let settings = {};
 let home = null;
 
 // ---------- settings (main process owns them; every window gets changes) ----------
-async function loadSettings() { settings = Object.assign({}, DEFAULTS, await backend.getSettings()); }
+async function loadSettings() {
+  settings = Object.assign({}, DEFAULTS, await backend.getSettings());
+  if (!settings.overlayLayout || typeof settings.overlayLayout !== 'object') settings.overlayLayout = {};
+}
 let saveT;
 function saveSettings() { clearTimeout(saveT); saveT = setTimeout(() => backend.saveSettings(settings), 300); }
 function broadcast() { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('vellium:settings', settings); }
 function mergeSettings(s) {
   const before = { osMode: settings.osMode, overlayKey: settings.overlayKey };
-  settings = Object.assign({}, settings, s, { overlay: settings.overlay }); // overlay layout is main's alone
+  settings = Object.assign({}, settings, s, { overlayLayout: settings.overlayLayout }); // layout is main's alone
   saveSettings();
   broadcast();
   if (before.osMode !== settings.osMode) applyOsMode();
@@ -77,8 +81,9 @@ const widgets = new Map(); // type -> window
 let overlayOpen = false;
 
 const wstate = type => {
-  settings.overlay.widgets = settings.overlay.widgets || {};
-  return settings.overlay.widgets[type] || (settings.overlay.widgets[type] = { open: DEFAULT_OPEN.includes(type), pinned: false });
+  const L = settings.overlayLayout;
+  L.widgets = L.widgets || {};
+  return L.widgets[type] || (L.widgets[type] = { open: DEFAULT_OPEN.includes(type), pinned: false });
 };
 // keep overlay windows above everything, full-screen games included
 function topmost(w, level = 0) {
