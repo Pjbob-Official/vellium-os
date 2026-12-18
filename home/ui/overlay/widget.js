@@ -93,8 +93,16 @@ async function music_() {
   const byUrl = u => u.startsWith('yt:') ? (ytMeta[u.slice(3)] && ytSong({ id: u.slice(3), ...ytMeta[u.slice(3)] })) : songs.find(x => x.url === u);
   const saveLists = () => api.savePlaylists({ lists, yt: ytMeta });
   const curList = () => view.kind === 'list' ? lists.find(l => l.id === view.id) : null;
+  // "All songs" hides files that aren't in any playlist (nothing is deleted); "Show all files" shows them
+  let showAll = false;
+  const inLists = () => {
+    const seen = new Set(), out = [];
+    for (const l of lists) for (const u of l.songs) if (!seen.has(u)) { seen.add(u); const x = byUrl(u); if (x) out.push(x); }
+    return out;
+  };
+  const allSongs = () => (showAll ? songs : inLists());
   const viewSongs = () => {
-    const base = view.kind === 'list' ? (curList() ? curList().songs.map(byUrl).filter(Boolean) : []) : songs;
+    const base = view.kind === 'list' ? (curList() ? curList().songs.map(byUrl).filter(Boolean) : []) : allSongs();
     return q ? base.filter(x => (x.name + ' ' + x.folder).toLowerCase().includes(q.toLowerCase())) : base;
   };
   const SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2"/></svg>';
@@ -105,7 +113,7 @@ async function music_() {
 
   function sidebar() {
     const item = (kind, id, icon, name, extra = '') => `<div class="mi ${view.kind === kind && (view.id || null) === (id || null) ? 'on' : ''}" data-v="${kind}" ${id ? `data-id="${id}"` : ''}>${icon}<span>${esc(name)}</span>${extra}</div>`;
-    $('#msb').innerHTML = `${item('all', null, ICON('music'), 'All songs', `<small>${songs.length}</small>`)}
+    $('#msb').innerHTML = `${item('all', null, ICON('music'), 'All songs', `<small>${allSongs().length}</small>`)}
       <div class="lbl">PLAYLISTS</div>
       ${lists.map(l => item('list', l.id, ICON('folder'), l.name, `<small>${l.songs.length}</small>`)).join('')}
       ${naming ? `<div class="mi"><input id="pname" placeholder="Playlist name"></div>` : `<div class="mi" id="pnew">${ICON('plus')}<span>New playlist</span></div>`}
@@ -150,8 +158,9 @@ async function music_() {
       }
     } else {
       const l = curList();
-      $('#mmain').innerHTML = head(l ? esc(l.name) : 'All songs') + `<label class="msearch">${SEARCH}<input id="msq" placeholder="Search songs" value="${esc(q)}"></label><div class="mlist" id="mlist"></div>`;
+      $('#mmain').innerHTML = head(l ? esc(l.name) : 'All songs') + (l ? '' : `<div class="mshow"><span>${showAll ? `All ${songs.length} files on this Mac` : 'Songs in your playlists'}</span><button class="tab ${showAll ? 'on' : ''}" id="mshowall">Show all files</button></div>`) + `<label class="msearch">${SEARCH}<input id="msq" placeholder="Search songs" value="${esc(q)}"></label><div class="mlist" id="mlist"></div>`;
       $('#msq').oninput = e => { q = e.target.value; list(); };
+      const sa = $('#mshowall'); if (sa) sa.onclick = () => { showAll = !showAll; sidebar(); main(); };
       if (l) {
         $('#pplay').onclick = () => { const v = viewSongs(); playFrom(v, shuffle ? Math.floor(Math.random() * v.length) : 0); };
         $('#pdel').onclick = () => { const b = $('#pdel'); if (b.dataset.sure) { lists = lists.filter(x => x !== l); saveLists(); go({ kind: 'all' }); } else { b.dataset.sure = 1; b.textContent = 'Sure?'; } };
@@ -170,7 +179,7 @@ async function music_() {
     const v = viewSongs();
     const playing = queue[idx];
     $('#mlist').innerHTML = v.length ? v.map((x, i) => `<div class="srow ${playing && playing.url === x.url ? 'on' : ''}" draggable="true" data-i="${i}" data-url="${esc(x.url)}">${ICON('music')}<span class="n">${esc(x.name)}</span><small>${esc(x.folder)}</small><span class="more" data-more="${i}" title="More">${DOTS}</span></div>`).join('')
-      : `<div class="mempty">${q ? 'No songs match.' : view.kind === 'list' ? 'This playlist is empty. Drag songs onto it in the sidebar, or right-click a song.' : 'No music found. Songs in Music, Desktop and our song folders show up here.'}</div>`;
+      : `<div class="mempty">${q ? 'No songs match.' : view.kind === 'list' ? 'This playlist is empty. Drag songs onto it in the sidebar, or right-click a song.' : showAll ? 'No music found. Songs in Music, Desktop and our song folders show up here.' : 'Only songs in your playlists show here. Press Show all files to add more.'}</div>`;
     $('#mlist').querySelectorAll('.srow').forEach(el => {
       el.onclick = e => { if (e.target.closest('[data-more]')) return; playFrom(v, +el.dataset.i); };
       el.ondragstart = e => e.dataTransfer.setData('text/plain', el.dataset.url);

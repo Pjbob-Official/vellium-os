@@ -209,3 +209,7 @@ body.silver .lt.app img.appicon { filter: grayscale(1) brightness(1.18) contrast
 .srow.yt .n small { display: block; max-width: none; margin-top: 2px; }
 .srow.yt .btn { height: 30px; padding: 0 10px; font-size: 12px; flex: none; }
 .mbar .art img { width: 100%; height: 100%; object-fit: cover; }
+
+.mshow { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; font-size: 12px; color: var(--dim); }
+.mshow span { flex: 1; }
+.mshow .tab { padding: 5px 11px; font-size: 12px; }
