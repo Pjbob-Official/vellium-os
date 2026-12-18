@@ -18,4 +18,6 @@ FROM ghcr.io/ublue-os/bazzite:stable
 COPY system_files/ /
 COPY --from=home /out/vellium-home /usr/lib/vellium-home
 COPY build_files/build.sh /tmp/build.sh
-RUN /tmp/build.sh && rm /tmp/build.sh && ostree container commit
+RUN /tmp/build.sh && rm /tmp/build.sh
+# checks the image is a valid bootable container (replaces the old ostree container commit)
+RUN bootc container lint
