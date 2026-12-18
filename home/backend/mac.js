@@ -80,15 +80,27 @@ async function iconFor(appPath) {
     return exists(out) ? linux.fileUrl(out) : null;
   } catch (e) { return null; }
 }
-async function allApps() {
+// Behind-the-scenes stuff hidden from the Apps page unless "Show all apps" is on
+const APPLE_EXTRAS = new Set(['Automator', 'Font Book', 'Image Capture', 'Mission Control', 'Time Machine', 'Tips', 'Siri', 'Siri AI', 'Stickies',
+  'Apps', 'Print Center', 'Screen Sharing', 'Image Playground', 'iPhone Mirroring']);
+const CLUTTER = /^(Install|Uninstall)\b|Uninstaller|Installer|URL Handler|Helper|Updater|Crash ?Reporter|Agent$|Shortcut$|Bootstrapper|Setup Assistant/i;
+async function allApps(all = false) {
   const found = new Map();
   const scan = (dir, depth) => {
     let list = [];
     try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
     for (const e of list) {
       const full = path.join(dir, e.name);
-      if (e.name.endsWith('.app')) { const name = e.name.replace(/\.app$/, ''); if (!found.has(name) && name !== 'Vellium Home') found.set(name, full); }
-      else if (e.isDirectory() && depth > 0 && !e.name.startsWith('.')) scan(full, depth - 1);
+      if (e.name.endsWith('.app')) {
+        const name = e.name.replace(/\.app$/, '');
+        const hidden = name === 'Vellium Home' || (!all && (CLAUDE_INTERNAL.test(name) || CLUTTER.test(name) || (full.startsWith('/System/') && APPLE_EXTRAS.has(name))));
+        if (!found.has(name) && !hidden) found.set(name, full);
+      } else if (e.isDirectory() && depth > 0 && !e.name.startsWith('.')) {
+        // Apple's Utilities folder and Chrome's web-app shortcuts are clutter on the Apps page
+        if (!all && e.name === 'Utilities') { const t = path.join(full, 'Terminal.app'); if (fs.existsSync(t) && !found.has('Terminal')) found.set('Terminal', t); continue; }
+        if (!all && e.name.endsWith('.localized')) continue;
+        scan(full, depth - 1);
+      }
     }
   };
   for (const [d, depth] of [['/Applications', 1], [path.join(home(), 'Applications'), 1], ['/System/Applications', 1]]) scan(d, depth);
@@ -99,6 +111,7 @@ async function allApps() {
   await Promise.all(Array.from({ length: 6 }, worker));
   return out;
 }
+const CLAUDE_INTERNAL = /^Claude Code URL Handler$/;
 const QUICK = [[/^Steam$/i, 'Steam', ['#1b2838', '#2a475e']], [/^Discord$/i, 'Discord', ['#5865f2', '#404eed']],
   [/^OBS$/i, 'OBS', ['#302e31', '#151416']], [/^(Google Chrome|Firefox|Arc|Brave Browser|Safari)$/i, 'Browser', ['#ff7139', '#a8329e']],
   [/^Patchwork$/i, 'Patchwork', ['#1f8f8a', '#0b3b39']]];
@@ -235,7 +248,7 @@ async function runningApps() {
 
 module.exports = {
   hideMacChrome, restoreMacChrome,
-  getAllApps: allApps,
+  getAllApps: (all) => allApps(!!all),
   async getRunning() { return runningApps(); },
   async getSystem() {
     const pkg = JSON.parse(read(path.join(__dirname, '..', 'package.json')) || '{}');

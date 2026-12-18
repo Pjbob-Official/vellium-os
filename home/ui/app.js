@@ -202,11 +202,13 @@ async function renderMade() {
     $('#appcount').textContent = S.allApps ? `${apps.length} apps` : '';
   };
   $('#made').innerHTML = `<div class="libhead"><h1>APPS</h1><span class="count" id="appcount"></span>
+      <span class="tab f ${S.appsAll ? 'on' : ''}" tabindex="0" id="appsall" title="Also show system utilities, installers and helpers">Show all apps</span>
       <label class="search appsearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="appq" class="f" placeholder="Search apps" value="${esc(S.appsQ || '')}"></label></div>
     <div class="appgrid" id="appgrid"></div>`;
   $('#appq').oninput = e => { S.appsQ = e.target.value; draw(); };
+  $('#appsall').onclick = () => { S.appsAll = !S.appsAll; S.allApps = null; renderMade(); };
   draw();
-  if (api.getAllApps) { const list = await api.getAllApps(); S.allApps = list; if (S.page === 'made') draw(); }
+  if (api.getAllApps) { const list = await api.getAllApps(!!S.appsAll); S.allApps = list; if (S.page === 'made') draw(); }
 }
 
 // ---------- settings ----------
