@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const call = method => (...args) => ipcRenderer.invoke('vellium', method, args);
 contextBridge.exposeInMainWorld('vellium', {
-  getSystem: call('getSystem'), getLibrary: call('getLibrary'), getMade: call('getMade'), getAllApps: call('getAllApps'), getMusic: call('getMusic'),
+  getSystem: call('getSystem'), getLibrary: call('getLibrary'), getMade: call('getMade'), getAllApps: call('getAllApps'), files: call('files'), getMusic: call('getMusic'),
   spotify: call('spotify'), launch: call('launch'), getStats: call('getStats'), getRunning: call('getRunning'),
   getPlaylists: call('getPlaylists'), savePlaylists: call('savePlaylists'), ytSearch: call('ytSearch'),
   getPerf: call('getPerf'), setPerf: call('setPerf'), getSettings: call('getSettings'), saveSettings: call('saveSettings'),

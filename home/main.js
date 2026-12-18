@@ -55,7 +55,7 @@ function createHome() {
   home = new BrowserWindow({
     show: false, backgroundColor: '#000000', autoHideMenuBar: true,
     frame: !desktopMode(), fullscreen: !isMac && !WINDOWED, kiosk: !isMac && !WINDOWED,
-    webPreferences: webPrefs(),
+    webPreferences: webPrefs({ plugins: true }), // plugins: PDF previews in Files
   });
   home.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { desktop: desktopMode() ? '1' : '0' } });
   home.once('ready-to-show', () => showHome());
@@ -278,7 +278,7 @@ function registerOverlayKey() {
 }
 
 // ---------- IPC ----------
-const API = ['getSystem', 'getLibrary', 'getMade', 'getAllApps', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'ytSearch', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
+const API = ['getSystem', 'getLibrary', 'getMade', 'getAllApps', 'files', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'ytSearch', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
 ipcMain.handle('vellium', async (_e, method, args) => {
   if (method === 'getSettings') return settings;
   if (method === 'saveSettings') { mergeSettings(args[0] || {}); return true; }

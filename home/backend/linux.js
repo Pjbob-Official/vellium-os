@@ -253,6 +253,7 @@ module.exports = {
     return this.getPerf();
   },
   ytSearch: q => require('./youtube').ytSearch(q),
+  files: (op, ...args) => require('./files').files(op, ...args),
   async getPlaylists() { try { return JSON.parse(read(path.join(home(), '.config/vellium/playlists.json'))) || []; } catch (e) { return []; } },
   async savePlaylists(list) {
     fs.mkdirSync(path.dirname(path.join(home(), '.config/vellium/playlists.json')), { recursive: true });

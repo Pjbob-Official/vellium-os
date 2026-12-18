@@ -183,10 +183,10 @@ function renderLibrary() {
 }
 $('#q').addEventListener('input', () => { if (S.page !== 'library') { S.page = 'library'; S.tab = 'all'; document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === 'library')); markRail(); } renderLibrary(); });
 
-// ---------- files (placeholder until Vellium Files is designed) ----------
+// ---------- files ----------
 function renderFiles() {
-  $('#files').innerHTML = `<div class="libhead"><h1>FILES</h1><span class="count">Vellium Files is coming next</span></div>
-    <div class="glass" style="padding:40px;font-size:18px;color:var(--dim);max-width:820px">Your own Finder replacement goes here: browse, open, search and preview your files in the Vellium look.</div>`;
+  if (window.VelliumFiles && api.files) VelliumFiles.mount($('#files'));
+  else $('#files').innerHTML = '<div class="libhead"><h1>FILES</h1><span class="count">Files works in the Vellium app (not the browser preview)</span></div>';
 }
 
 // ---------- apps we made ----------
