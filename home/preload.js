@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('vellium', {
   onFocus: fn => ipcRenderer.on('vellium:focus', () => fn()),
   onSettings: fn => ipcRenderer.on('vellium:settings', (_e, s) => fn(s)),
   onNewTab: fn => ipcRenderer.on('vellium:newtab', (_e, url) => fn(url)),
+  onBlocked: fn => ipcRenderer.on('vellium:blocked', (_e, d) => fn(d)),
   onNav: fn => ipcRenderer.on('vellium:nav', (_e, page) => fn(page)),
   onDesktop: fn => ipcRenderer.on('vellium:desktop', (_e, on) => fn(on)),
   onDock: fn => ipcRenderer.on('vellium:dock', (_e, d) => fn(d)),

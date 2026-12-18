@@ -5,6 +5,7 @@ const { app, BrowserWindow, ipcMain, globalShortcut, screen, session } = require
 const path = require('path');
 const fs = require('fs');
 const backend = require(process.platform === 'darwin' ? './backend/mac' : './backend/linux');
+const adblock = require('./adblock');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // startup video + jingle
 app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
@@ -13,7 +14,7 @@ const isMac = process.platform === 'darwin';
 const WINDOWED = !!process.env.VELLIUM_WINDOWED;
 const ESCAPE_KEY = 'Control+Alt+Command+Q'; // emergency exit on the Mac, always works
 // overlayLayout = widget positions/open/pinned (not 'overlay': that's Home's in-game FPS overlay switch)
-const DEFAULTS = { osMode: true, overlayKey: isMac ? 'Alt+Tab' : 'Super+Tab', overlayLayout: {} };
+const DEFAULTS = { osMode: true, overlayKey: isMac ? 'Alt+Tab' : 'Super+Tab', overlayLayout: {}, adblock: 'block' };
 let settings = {};
 let home = null;
 
@@ -34,12 +35,13 @@ let saveT;
 function saveSettings() { clearTimeout(saveT); saveT = setTimeout(() => backend.saveSettings(settings), 300); }
 function broadcast() { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('vellium:settings', settings); }
 function mergeSettings(s) {
-  const before = { osMode: settings.osMode, overlayKey: settings.overlayKey };
+  const before = { osMode: settings.osMode, overlayKey: settings.overlayKey, adblock: settings.adblock };
   settings = Object.assign({}, settings, s, { overlayLayout: settings.overlayLayout }); // layout is main's alone
   saveSettings();
   broadcast();
   if (before.osMode !== settings.osMode) applyDesktopMode();
   if (before.overlayKey !== settings.overlayKey) registerOverlayKey();
+  if (before.adblock !== settings.adblock) adblock.setMode(settings.adblock).catch(e => logError('adblock', e));
 }
 const webPrefs = extra => Object.assign({ preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false }, extra);
 const desktopMode = () => isMac && !WINDOWED && settings.osMode !== false;
@@ -306,6 +308,12 @@ ipcMain.handle('overlay', async (e, cmd, arg, val) => {
 
 // browser widget: links that open a new window become a new tab in the same browser
 app.on('web-contents-created', (_e, wc) => {
+  // every webview gets the ad-blocking preload (stealth + YouTube ad skipping)
+  wc.on('will-attach-webview', (_ev, prefs) => {
+    prefs.preload = path.join(__dirname, 'webview-preload.js');
+    prefs.contextIsolation = true;
+    prefs.nodeIntegration = false;
+  });
   if (wc.getType() !== 'webview') return;
   wc.setWindowOpenHandler(({ url }) => {
     if (wc.hostWebContents) wc.hostWebContents.send('vellium:newtab', url);
@@ -325,6 +333,12 @@ app.whenReady().then(async () => {
     cb({ requestHeaders: d.requestHeaders });
   });
   await loadSettings();
+  adblock.onBlocked((id, count) => {
+    const { webContents } = require('electron');
+    const wc = webContents.fromId(id);
+    if (wc && wc.hostWebContents) wc.hostWebContents.send('vellium:blocked', { id, count });
+  });
+  adblock.setMode(settings.adblock).catch(e => logError('adblock', e)); // first run downloads the filter lists
   await applyDesktopMode();
   createHome();
   registerOverlayKey();

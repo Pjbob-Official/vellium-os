@@ -7,12 +7,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"
 STAGE="$(mktemp -d)/vellium-home"
 OUT="$HERE/dist"
-ELECTRON=33.4.11
+ELECTRON=45.6.1
 
 # stage a copy with the real brand kit (ui/brand/vellium.js is a symlink in the repo)
 rsync -a --exclude dist --exclude node_modules --exclude test "$HERE/" "$STAGE/"
 rm -f "$STAGE/ui/brand/vellium.js"
 cp "$ROOT/design/lib/vellium.js" "$STAGE/ui/brand/vellium.js"
+# runtime libraries only (the ad blocker); never the dev Electron binary
+(cd "$STAGE" && npm install --omit=dev --no-audit --no-fund --loglevel=error)
 
 # app icon from the brand kit
 ICONSET="$(mktemp -d)/vellium.iconset"

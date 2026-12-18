@@ -10,6 +10,9 @@
     "test": "node test/backend.test.js"
   },
   "devDependencies": {
-    "electron": "33.2.1"
+    "electron": "45.6.1"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "2.20.3"
   }
 }

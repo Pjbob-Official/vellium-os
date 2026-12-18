@@ -400,8 +400,22 @@ function browser_() {
   let cur = -1;
   $('#body').innerHTML = `<div class="bwrap"><div class="btabs" id="btabs"></div>
     <div class="btool"><button class="tb" id="bk">${ICON('back')}</button><button class="tb" id="fw">${ICON('fwd')}</button><button class="tb" id="rl">${ICON('reload')}</button>
-      <input class="url" id="url" placeholder="Search or type a web address" spellcheck="false"><span class="shield" title="Ads blocked">${ICON('shield')}</span></div>
+      <input class="url" id="url" placeholder="Search or type a web address" spellcheck="false"><button class="shield" id="shield" title="Ad blocker: click to switch Block / Stealth / Off">${ICON('shield')}<span id="shieldtxt"></span></button></div>
     <div class="views" id="views"></div></div>`;
+  const blocked = new Map(); // webContents id -> count
+  function shield() {
+    const m = settings.adblock || 'block', t = tabs[cur];
+    let id = null; try { id = t && t.wv.getWebContentsId(); } catch (e) {}
+    $('#shieldtxt').textContent = m === 'off' ? 'Off' : m === 'stealth' ? 'Stealth' : `${blocked.get(id) || 0} blocked`;
+    $('#shield').classList.toggle('off', m === 'off');
+  }
+  if (api.onBlocked) api.onBlocked(d => { blocked.set(d.id, d.count); shield(); });
+  $('#shield').onclick = () => {
+    const next = { block: 'stealth', stealth: 'off', off: 'block' }[settings.adblock || 'block'];
+    api.saveSettings({ adblock: next });
+    toast({ block: 'Ad blocker: Block (ads never load)', stealth: 'Ad blocker: Stealth (ads load but are moved off-screen)', off: 'Ad blocker: Off' }[next]);
+    setTimeout(() => { tabs.forEach(t => { try { blocked.delete(t.wv.getWebContentsId()); } catch (e) {} t.wv.reload(); }); shield(); }, 300);
+  };
   const toUrl = q => /^[a-z]+:\/\//i.test(q) ? q : /^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(q) ? 'https://' + q : 'https://www.google.com/search?q=' + encodeURIComponent(q);
   function renderTabs() {
     $('#btabs').innerHTML = tabs.map((t, i) => `<div class="btab ${i === cur ? 'on' : ''}" data-i="${i}"><span>${esc(t.title || 'New tab')}</span><span class="x" data-x="${i}">${ICON('x')}</span></div>`).join('') + `<div class="newtab" id="nt">${ICON('plus')}</div>`;
@@ -418,7 +432,7 @@ function browser_() {
     const t = { wv, title: 'New tab' };
     tabs.push(t);
     wv.addEventListener('page-title-updated', e => { t.title = e.title; renderTabs(); });
-    wv.addEventListener('did-navigate', e => { if (tabs[cur] === t) $('#url').value = e.url === NEWTAB ? '' : e.url; });
+    wv.addEventListener('did-navigate', e => { if (tabs[cur] === t) $('#url').value = e.url === NEWTAB ? '' : e.url; try { blocked.delete(wv.getWebContentsId()); } catch (er) {} shield(); });
     wv.addEventListener('did-navigate-in-page', e => { if (tabs[cur] === t && e.isMainFrame) $('#url').value = e.url; });
     select(tabs.length - 1);
     if (url === NEWTAB) setTimeout(() => $('#url').focus(), 50);
@@ -428,7 +442,7 @@ function browser_() {
     tabs.forEach((t, j) => t.wv.classList.toggle('on', j === i));
     const u = tabs[i].wv.getAttribute('src');
     try { const now = tabs[i].wv.getURL(); $('#url').value = now === NEWTAB ? '' : now; } catch (e) { $('#url').value = u === NEWTAB ? '' : u; }
-    renderTabs();
+    renderTabs(); shield();
   }
   function closeTab(i) {
     tabs[i].wv.remove(); tabs.splice(i, 1);
@@ -462,6 +476,8 @@ function settings_() {
       <div class="themes">${THEMES.map(t => `<div class="th ${settings.theme === t.id ? 'on' : ''}" data-th="${t.id}" style="background:${t.wall}"><span>${t.name.split(' ')[0]}</span><i style="background:${t.accent};box-shadow:0 0 8px ${t.accent}"></i></div>`).join('')}</div>
       <div class="row"><div class="st"><b>App icons</b><small>Colour, or silver to match the chrome look</small></div>
         <button class="tab ${settings.iconStyle !== 'silver' ? 'on' : ''}" data-icons="color">Colour</button><button class="tab ${settings.iconStyle === 'silver' ? 'on' : ''}" data-icons="silver">Silver</button></div>
+      <div class="row"><div class="st"><b>Ad blocker</b><small>Block: ads never load. Stealth: ads load but get moved off-screen, so sites can't tell. YouTube video ads are skipped either way.</small></div>
+        ${['block', 'stealth', 'off'].map(m => `<button class="tab ${(settings.adblock || 'block') === m ? 'on' : ''}" data-ab="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>
       <div class="h">OVERLAY</div>
       <div class="row"><div class="st"><b>Open the overlay</b><small>Click, then press the keys you want</small></div><button class="keycap" id="key">${keyLabel(settings.overlayKey)}</button></div>
       ${isMac() ? `<div class="h">VELLIUM ON THIS MAC</div>
@@ -469,6 +485,7 @@ function settings_() {
       <div class="row"><div class="st"><b>Startup video</b><small>Play the VM video + jingle when Vellium starts</small></div><button class="toggle ${settings.startupVideo !== false ? 'on' : ''}" id="sv"></button></div>
     </div>`;
     $('#body').querySelectorAll('[data-th]').forEach(el => el.onclick = () => api.saveSettings({ theme: el.dataset.th }));
+    $('#body').querySelectorAll('[data-ab]').forEach(el => el.onclick = () => api.saveSettings({ adblock: el.dataset.ab }));
     $('#body').querySelectorAll('[data-icons]').forEach(el => el.onclick = () => api.saveSettings({ iconStyle: el.dataset.icons }));
     const os = $('#os'); if (os) os.onclick = () => api.saveSettings({ osMode: !settings.osMode });
     $('#sv').onclick = () => api.saveSettings({ startupVideo: settings.startupVideo === false });
