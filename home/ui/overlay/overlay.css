@@ -213,3 +213,12 @@ body.silver .lt.app img.appicon { filter: grayscale(1) brightness(1.18) contrast
 .mshow { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; font-size: 12px; color: var(--dim); }
 .mshow span { flex: 1; }
 .mshow .tab { padding: 5px 11px; font-size: 12px; }
+
+/* real YouTube inside Music */
+.ytpane { grid-row: 1; grid-column: 2; display: none; flex-direction: column; min-width: 0; min-height: 0; }
+.ytbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--edge); flex: none; }
+.ytbar .yttitle { flex: 1; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.ytbar .btn { height: 32px; font-size: 12.5px; padding: 0 12px; }
+.ytweb { flex: 1; position: relative; background: #000; }
+.ytweb webview { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 520px) { .ytpane { grid-column: 1; } }

@@ -109,7 +109,7 @@ async function music_() {
   const SHUF = '<svg viewBox="0 0 24 24"><path d="M3 6h4l10 12h4M3 18h4l3-3.6M14 9.6L17 6h4M18 3l3 3-3 3M18 15l3 3-3 3"/></svg>';
   const DOTS = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>';
 
-  $('#body').innerHTML = `<div class="mus"><aside class="msb" id="msb"></aside><section class="mmain" id="mmain"></section><footer class="mbar" id="mbar"></footer></div>`;
+  $('#body').innerHTML = `<div class="mus"><aside class="msb" id="msb"></aside><section class="mmain" id="mmain"></section><section class="ytpane" id="ytpane"></section><footer class="mbar" id="mbar"></footer></div>`;
 
   function sidebar() {
     const item = (kind, id, icon, name, extra = '') => `<div class="mi ${view.kind === kind && (view.id || null) === (id || null) ? 'on' : ''}" data-v="${kind}" ${id ? `data-id="${id}"` : ''}>${icon}<span>${esc(name)}</span>${extra}</div>`;
@@ -147,15 +147,17 @@ async function music_() {
 
   // song list (or the Spotify / YouTube page)
   function main() {
+    const yt = view.kind === 'youtube';
+    $('#mmain').style.display = yt ? 'none' : '';
+    $('#ytpane').style.display = yt ? 'flex' : 'none';
+    if (yt) { ytPane(); return; }
     const options = `<option value="all">All songs</option>${lists.map(l => `<option value="list:${l.id}">${esc(l.name)}</option>`).join('')}<option value="spotify">Spotify</option><option value="youtube">YouTube</option>`;
     const sel = view.kind === 'list' ? 'list:' + view.id : view.kind;
     const head = title => `<div class="mhead"><select id="msel">${options}</select><h3 id="mtitle">${title}</h3>${view.kind === 'list' && curList() ? `
       <button class="btn metal" id="pplay">Play</button><button class="btn" id="pdel">Delete</button>` : ''}</div>`;
-    if (view.kind === 'spotify' || view.kind === 'youtube') {
-      $('#mmain').innerHTML = head(view.kind === 'spotify' ? 'Spotify' : 'YouTube') + `<div class="mview" id="mview"></div>`;
-      if (view.kind === 'spotify') spotifyView(); else {
-        ytView();
-      }
+    if (view.kind === 'spotify') {
+      $('#mmain').innerHTML = head('Spotify') + `<div class="mview" id="mview"></div>`;
+      spotifyView();
     } else {
       const l = curList();
       $('#mmain').innerHTML = head(l ? esc(l.name) : 'All songs') + (l ? '' : `<div class="mshow"><span>${showAll ? `All ${songs.length} files on this Mac` : 'Songs in your playlists'}</span><button class="tab ${showAll ? 'on' : ''}" id="mshowall">Show all files</button></div>`) + `<label class="msearch">${SEARCH}<input id="msq" placeholder="Search songs" value="${esc(q)}"></label><div class="mlist" id="mlist"></div>`;
@@ -215,32 +217,40 @@ async function music_() {
   const outside = e => { if (!e.target.closest('#menu')) closeMenu(); };
   function closeMenu() { const m = $('#menu'); if (m) m.remove(); removeEventListener('mousedown', outside); }
 
-  // YouTube: search for a song, ▶ preview it, ＋ add it to a playlist
-  function ytView() {
-    $('#mview').outerHTML = `<label class="msearch">${SEARCH}<input id="ytq" placeholder="Search YouTube for a song" value="${esc(ytQ)}"></label>
-      <div class="ytslot" id="ytslot"></div><div class="mlist" id="ytlist"></div>`;
-    const inp = $('#ytq');
-    inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim()) ytFind(inp.value.trim()); };
-    if (!ytResults.length) inp.focus();
-    ytRows();
-    placeYt();
+  // YouTube: the real YouTube in a webview (kept alive so a video keeps playing when you switch
+  // views). Vellium's buttons sit above it, and "Add to playlist" only shows on a video page.
+  let ytWeb = null;
+  const ytVideoId = url => { try { const u = new URL(url); if (u.hostname.endsWith('youtube.com')) return u.searchParams.get('v') || (u.pathname.match(/^\/shorts\/([\w-]{6,})/) || [])[1] || null; if (u.hostname === 'youtu.be') return u.pathname.slice(1) || null; } catch (e) {} return null; };
+  function ytPane() {
+    const pane = $('#ytpane');
+    if (!ytWeb) {
+      pane.innerHTML = `<div class="ytbar"><button class="tb" id="ytmine" title="Back to my music">${ICON('music')}</button>
+          <button class="tb" id="ytback" title="Back">${ICON('back')}</button><button class="tb" id="ytfwd" title="Forward">${ICON('fwd')}</button>
+          <span class="yttitle" id="yttitle">YouTube</span><button class="btn metal" id="ytadd" hidden>${ICON('plus')}Add to playlist</button></div>
+        <div class="ytweb" id="ytwebwrap"></div>`;
+      ytWeb = document.createElement('webview');
+      ytWeb.setAttribute('src', 'https://www.youtube.com');
+      ytWeb.setAttribute('partition', 'persist:vellium');
+      ytWeb.setAttribute('allowpopups', '');
+      $('#ytwebwrap').appendChild(ytWeb);
+      const update = () => {
+        let url = ''; try { url = ytWeb.getURL(); } catch (e) {}
+        const id = ytVideoId(url);
+        $('#ytadd').hidden = !id;
+        $('#yttitle').textContent = id ? (ytWeb.getTitle() || '').replace(/ - YouTube$/, '') : 'YouTube';
+      };
+      ['did-navigate', 'did-navigate-in-page', 'page-title-updated'].forEach(ev => ytWeb.addEventListener(ev, update));
+      $('#ytmine').onclick = () => go({ kind: 'all' });
+      $('#ytback').onclick = () => ytWeb.canGoBack() && ytWeb.goBack();
+      $('#ytfwd').onclick = () => ytWeb.canGoForward() && ytWeb.goForward();
+      $('#ytadd').onclick = () => {
+        const id = ytVideoId(ytWeb.getURL()); if (!id) return;
+        const r = $('#ytadd').getBoundingClientRect();
+        menu(r.left - 60, r.bottom + 4, ytSong({ id, title: (ytWeb.getTitle() || 'YouTube song').replace(/ - YouTube$/, ''), channel: '', thumb: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` }), true);
+      };
+    }
   }
-  async function ytFind(query) {
-    ytQ = query; ytBusy = true; ytRows();
-    try { ytResults = await api.ytSearch(query); } catch (e) { ytResults = []; }
-    ytBusy = false; ytRows();
-  }
-  function ytRows() {
-    const el = $('#ytlist'); if (!el) return;
-    const playing = queue[idx];
-    el.innerHTML = ytBusy ? '<div class="mempty">Searching YouTube…</div>' : ytResults.length ? ytResults.map((r, i) => `<div class="srow yt ${playing && playing.yt === r.id ? 'on' : ''}" data-url="yt:${r.id}">
-        <img class="yth" src="${esc(r.thumb)}" alt="" onerror="this.style.visibility='hidden'"><span class="n">${esc(r.title)}<small>${esc(r.channel)} · ${esc(r.duration)}</small></span>
-        <button class="btn" data-prev="${i}">▶ Preview</button><button class="btn metal" data-add="${i}">＋ Add</button></div>`).join('')
-      : `<div class="mempty">${ytQ ? 'Nothing found.' : 'Type a song and press Enter. Preview it, then add it to a playlist.'}</div>`;
-    const songsOf = () => ytResults.map(ytSong);
-    el.querySelectorAll('[data-prev]').forEach(b => b.onclick = () => playFrom(songsOf(), +b.dataset.prev));
-    el.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const r = b.getBoundingClientRect(); menu(r.left - 120, r.bottom + 4, ytSong(ytResults[+b.dataset.add]), true); });
-  }
+  const pauseYtWeb = () => { if (ytWeb) try { ytWeb.executeJavaScript("document.querySelectorAll('video').forEach(v => v.pause())"); } catch (e) {} };
 
   async function spotifyView() {
     const st = await api.spotify('status');
@@ -292,6 +302,7 @@ async function music_() {
   const curTime = () => (cur() && cur().yt ? yt.t : audio.currentTime);
   const curDur = () => (cur() && cur().yt ? yt.d : audio.duration);
   function startSong(s) {
+    pauseYtWeb();
     if (s.yt) {
       audio.pause(); ytEnsure(); yt.t = 0; yt.d = 0; yt.id = s.yt;
       yt.frame.src = `https://www.youtube-nocookie.com/embed/${s.yt}?autoplay=1&enablejsapi=1&playsinline=1&rel=0&modestbranding=1`;
@@ -326,7 +337,7 @@ async function music_() {
   function seekTo(t) { if (cur() && cur().yt) { ytCmd('seekTo', [t, true]); yt.t = t; } else audio.currentTime = t; progress(); }
   function highlight() {
     const s = queue[idx];
-    document.querySelectorAll('#mlist .srow, #ytlist .srow').forEach(el => el.classList.toggle('on', !!s && el.dataset.url === s.url));
+    document.querySelectorAll('#mlist .srow').forEach(el => el.classList.toggle('on', !!s && el.dataset.url === s.url));
   }
   function progress() {
     const p = $('#pos'); if (!p) return;

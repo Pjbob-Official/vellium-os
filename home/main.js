@@ -219,7 +219,7 @@ function makeWidget(type) {
   const w = new BrowserWindow({
     ...b, minWidth: 300, minHeight: 200, frame: false, transparent: true, hasShadow: true, show: false, skipTaskbar: true,
     backgroundColor: '#00000000', roundedCorners: true,
-    webPreferences: webPrefs({ webviewTag: type === 'browser', backgroundThrottling: type !== 'music' }),
+    webPreferences: webPrefs({ webviewTag: type === 'browser' || type === 'music', backgroundThrottling: type !== 'music' }),
   });
   topmost(w, 1);
   w.loadFile(path.join(__dirname, 'ui', 'overlay', 'widget.html'), { query: { type } });
