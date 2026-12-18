@@ -1,15 +1,25 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Vellium desktop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;600&display=swap">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: default; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: default; user-select: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  /* the clock: big chrome numerals + the date, upper middle of every monitor */
+  .clock { position: fixed; left: 0; right: 0; top: 17vh; display: flex; flex-direction: column; align-items: center; gap: 1.2vh; pointer-events: none; }
+  .time { font: 200 min(17vh, 12vw)/0.9 Sora, Inter, -apple-system, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #ffffff 0%, #dfe4ea 38%, #8b939d 52%, #f1f4f7 70%, #a9b0b8 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0.6vh 2.4vh rgba(0,0,0,.55)); }
+  .time .ap { font-size: 0.28em; font-weight: 300; letter-spacing: 0.08em; margin-left: 0.25em; vertical-align: 0.15em; }
+  .date { font: 600 min(2.1vh, 1.6vw) Sora, Inter, -apple-system, sans-serif; letter-spacing: .34em; text-transform: uppercase; color: var(--dim, #8d8f94); }
+  .date b { color: var(--accent, #f2f4f7); font-weight: 600; text-shadow: 0 0 14px var(--accentGlow, transparent); }
 </style></head>
 <body><canvas id="c"></canvas>
+<div class="clock"><div class="time" id="time"></div><div class="date" id="date"></div></div>
 <script src="brand/vellium.js"></script>
 <script src="themes.js"></script>
 <script>
 // The blank Vellium desktop behind your apps (one per monitor): the theme's stage, faint
-// circuit traces and a small VM mark. Redraws when the theme or the screen size changes.
+// circuit traces, a small VM mark and the clock. Redraws when the theme or the screen size changes.
 const api = window.vellium;
 const c = document.getElementById('c');
 function draw() {
@@ -22,9 +32,16 @@ function draw() {
   V.drawEmblem(x, 1840, 1030, 22, { gemGlow: 0.6, rim: 0.3, alpha: 0.55 });
   V.vignette(x, 0.7);
 }
+function tick() {
+  const d = new Date();
+  const [hm, ap] = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).split(' ');
+  document.getElementById('time').innerHTML = `${hm}${ap ? `<span class="ap">${ap}</span>` : ''}`;
+  document.getElementById('date').innerHTML = `<b>${d.toLocaleDateString([], { weekday: 'long' })}</b> · ${d.toLocaleDateString([], { month: 'long', day: 'numeric' })}`;
+  setTimeout(tick, 1000 - d.getMilliseconds() + 5); // lands right on each new second
+}
 (async () => {
   applyTheme((await api.getSettings()).theme);
-  draw();
+  draw(); tick();
   api.onSettings(s => { applyTheme(s.theme); draw(); });
   addEventListener('resize', draw);
 })();
