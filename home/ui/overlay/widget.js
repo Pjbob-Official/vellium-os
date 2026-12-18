@@ -122,6 +122,7 @@ async function music_() {
     $('#msb').querySelectorAll('[data-v]').forEach(el => {
       el.onclick = () => go({ kind: el.dataset.v, id: el.dataset.id });
       if (el.dataset.v === 'list') {
+        el.oncontextmenu = e => { e.preventDefault(); listMenu(e.clientX, e.clientY, lists.find(l => l.id === el.dataset.id)); };
         el.ondragover = e => { e.preventDefault(); el.classList.add('drop'); };
         el.ondragleave = () => el.classList.remove('drop');
         el.ondrop = e => { e.preventDefault(); el.classList.remove('drop'); addTo(lists.find(l => l.id === el.dataset.id), e.dataTransfer.getData('text/plain')); };
@@ -165,7 +166,7 @@ async function music_() {
       const sa = $('#mshowall'); if (sa) sa.onclick = () => { showAll = !showAll; sidebar(); main(); };
       if (l) {
         $('#pplay').onclick = () => { const v = viewSongs(); playFrom(v, shuffle ? Math.floor(Math.random() * v.length) : 0); };
-        $('#pdel').onclick = () => { const b = $('#pdel'); if (b.dataset.sure) { lists = lists.filter(x => x !== l); saveLists(); go({ kind: 'all' }); } else { b.dataset.sure = 1; b.textContent = 'Sure?'; } };
+        $('#pdel').onclick = () => { const r = $('#pdel').getBoundingClientRect(); listMenu(r.left - 120, r.bottom + 4, l); confirmDelete(l); };
         $('#mtitle').ondblclick = () => { // double-click a playlist's name to rename it
           $('#mtitle').innerHTML = `<input class="url" id="rn" value="${esc(l.name)}" style="width:100%;height:28px">`;
           const rn = $('#rn'); rn.focus(); rn.select();
@@ -180,15 +181,50 @@ async function music_() {
   function list() {
     const v = viewSongs();
     const playing = queue[idx];
-    $('#mlist').innerHTML = v.length ? v.map((x, i) => `<div class="srow ${playing && playing.url === x.url ? 'on' : ''}" draggable="true" data-i="${i}" data-url="${esc(x.url)}">${ICON('music')}<span class="n">${esc(x.name)}</span><small>${esc(x.folder)}</small><span class="more" data-more="${i}" title="More">${DOTS}</span></div>`).join('')
+    $('#mlist').innerHTML = v.length ? v.map((x, i) => `<div class="srow ${playing && playing.url === x.url ? 'on' : ''}" draggable="true" data-i="${i}" data-url="${esc(x.url)}">${ICON('music')}<span class="n">${esc(x.name)}</span><small>${esc(x.folder)}</small><span class="more" data-rm="${i}" title="${view.kind === 'list' ? 'Remove from this playlist' : 'Remove from all playlists'}">${ICON('x')}</span><span class="more" data-more="${i}" title="More">${DOTS}</span></div>`).join('')
       : `<div class="mempty">${q ? 'No songs match.' : view.kind === 'list' ? 'This playlist is empty. Drag songs onto it in the sidebar, or right-click a song.' : showAll ? 'No music found. Songs in Music, Desktop and our song folders show up here.' : 'Only songs in your playlists show here. Press Show all files to add more.'}</div>`;
     $('#mlist').querySelectorAll('.srow').forEach(el => {
-      el.onclick = e => { if (e.target.closest('[data-more]')) return; playFrom(v, +el.dataset.i); };
+      el.onclick = e => { if (e.target.closest('[data-more],[data-rm]')) return; playFrom(v, +el.dataset.i); };
       el.ondragstart = e => e.dataTransfer.setData('text/plain', el.dataset.url);
       el.oncontextmenu = e => { e.preventDefault(); menu(e.clientX, e.clientY, v[+el.dataset.i]); };
     });
+    $('#mlist').querySelectorAll('[data-rm]').forEach(el => el.onclick = () => removeSong(v[+el.dataset.rm]));
     $('#mlist').querySelectorAll('[data-more]').forEach(el => el.onclick = e => { const r = el.getBoundingClientRect(); menu(r.left - 150, r.bottom + 4, v[+el.dataset.more]); });
   }
+  function removeSong(song) {
+    const l = curList();
+    if (l) { l.songs = l.songs.filter(u => u !== song.url); toast(`Removed from ${l.name}`); }
+    else { lists.forEach(p => { p.songs = p.songs.filter(u => u !== song.url); }); toast('Removed from your playlists'); }
+    saveLists(); sidebar(); list();
+  }
+  // right-click a playlist in the sidebar: rename or delete it
+  function listMenu(x, y, p) {
+    closeMenu();
+    const m = document.createElement('div');
+    m.className = 'menu'; m.id = 'menu';
+    m.innerHTML = `<div data-m="open">${ICON('folder')}Open</div><div data-m="ren">${ICON('gear')}Rename</div><div data-m="del" style="color:#ff6b6b">${ICON('x')}Delete playlist</div>`;
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.min(x, innerWidth - r.width - 6) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 6) + 'px';
+    m.onclick = e => {
+      const t = e.target.closest('[data-m]'); if (!t) return;
+      if (t.dataset.m === 'open') go({ kind: 'list', id: p.id });
+      if (t.dataset.m === 'ren') { go({ kind: 'list', id: p.id }); setTimeout(() => $('#mtitle') && $('#mtitle').ondblclick(), 50); }
+      if (t.dataset.m === 'del') return confirmDelete(p);
+      closeMenu();
+    };
+    setTimeout(() => addEventListener('mousedown', outside), 0);
+  }
+  function confirmDelete(p) {
+    const m = $('#menu'); if (!m) return;
+    m.innerHTML = `<div class="h2" style="letter-spacing:0;font-weight:600;color:var(--text)">Delete “${esc(p.name)}”?</div><div class="h2" style="letter-spacing:0;font-weight:500">Your song files stay on your Mac.</div>
+      <div data-y style="color:#ff6b6b">${ICON('x')}Delete</div><div data-n>Cancel</div>`;
+    m.onclick = e => {
+      if (e.target.closest('[data-y]')) { lists = lists.filter(x => x !== p); saveLists(); if (view.kind === 'list' && view.id === p.id) go({ kind: 'all' }); else sidebar(); toast(`Deleted ${p.name}`); closeMenu(); }
+      if (e.target.closest('[data-n]')) closeMenu();
+    };
+  }
+
   // right-click / ··· menu for a song
   function menu(x, y, song, addOnly) {
     closeMenu();
@@ -196,7 +232,7 @@ async function music_() {
     m.className = 'menu'; m.id = 'menu';
     const l = curList();
     m.innerHTML = `${addOnly ? '' : `<div data-m="play">${ICON('music')}Play</div>
-      ${l ? `<div data-m="rm">${ICON('x')}Remove from ${esc(l.name)}</div>` : ''}`}
+      <div data-m="rm">${ICON('x')}${l ? `Remove from ${esc(l.name)}` : 'Remove from all playlists'}</div>`}
       <div class="h2">ADD TO PLAYLIST</div>
       ${lists.filter(p => addOnly || p !== l).map(p => `<div data-to="${p.id}">${ICON('folder')}${esc(p.name)}</div>`).join('') || '<div class="h2" style="letter-spacing:0;font-weight:500">No other playlists yet</div>'}
       <div data-m="new">${ICON('plus')}New playlist with this song</div>`;
@@ -207,7 +243,7 @@ async function music_() {
     m.onclick = e => {
       const t = e.target.closest('[data-m],[data-to]'); if (!t) return;
       if (t.dataset.m === 'play') { const v = viewSongs(); playFrom(v, v.indexOf(song)); }
-      if (t.dataset.m === 'rm') { l.songs = l.songs.filter(u => u !== song.url); saveLists(); sidebar(); list(); }
+      if (t.dataset.m === 'rm') removeSong(song);
       if (t.dataset.to) addTo(lists.find(p => p.id === t.dataset.to), song.url, song);
       if (t.dataset.m === 'new') { if (song.yt) ytMeta[song.yt] = { title: song.name, channel: song.folder.replace(/^YouTube( · )?/, ''), thumb: song.thumb }; const p = { id: Date.now().toString(36), name: song.name, songs: [song.url] }; lists.push(p); saveLists(); sidebar(); toast(`Made playlist “${song.name}”. Double-click its name to rename it.`); }
       closeMenu();

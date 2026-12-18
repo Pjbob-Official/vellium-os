@@ -225,3 +225,8 @@ body.silver .lt.app img.appicon { filter: grayscale(1) brightness(1.18) contrast
 
 /* YouTube pane playing in the background while you browse your songs */
 .ytpane.parked { position: fixed; left: -10000px; top: 0; width: 480px; height: 320px; }
+
+/* the remove (x) button is always faintly visible so deleting is easy to find */
+.srow .more[data-rm] { opacity: .45; }
+.srow:hover .more[data-rm] { opacity: 1; }
+.srow .more[data-rm]:hover { color: #ff6b6b; }
