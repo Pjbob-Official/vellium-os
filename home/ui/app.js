@@ -20,6 +20,7 @@ const ICON = {
   boot: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
+  apps: '<path d="M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/>',
 };
 const svg = (k, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${ICON[k]}</svg>`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -67,9 +68,9 @@ async function launch(item) {
 }
 
 // ---------- rail ----------
-const NAV = [['home', 'Home'], ['library', 'Library'], ['emulators', 'Emulators'], ['store', 'Store'], null, ['settings', 'Settings'], ['power', 'Power']];
+const NAV = [['home', 'Home'], ['library', 'Library'], ['made', 'Apps'], ['emulators', 'Emulators'], ['store', 'Store'], null, ['settings', 'Settings'], ['power', 'Power']];
 function renderRail() {
-  $('#rail').innerHTML = NAV.map(n => n ? `<div class="nav f" tabindex="0" data-nav="${n[0]}">${svg({ home: 'home', library: 'library', emulators: 'pad', store: 'store', settings: 'gear', power: 'power' }[n[0]])}<span class="tip">${n[1]}</span></div>` : '<div class="grow"></div>').join('');
+  $('#rail').innerHTML = NAV.map(n => n ? `<div class="nav f" tabindex="0" data-nav="${n[0]}">${svg({ home: 'home', library: 'library', made: 'apps', emulators: 'pad', store: 'store', settings: 'gear', power: 'power' }[n[0]])}<span class="tip">${n[1]}</span></div>` : '<div class="grow"></div>').join('');
   $('#rail').querySelectorAll('.nav').forEach(el => el.onclick = () => navTo(el.dataset.nav));
   markRail();
 }
@@ -86,6 +87,7 @@ function navTo(where) {
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === where));
   if (where === 'library') renderLibrary();
   if (where === 'settings') renderSettings();
+  if (where === 'made') renderMade();
   markRail();
   focusFirst();
 }
@@ -178,6 +180,23 @@ function renderLibrary() {
   });
 }
 $('#q').addEventListener('input', () => { if (S.page !== 'library') { S.page = 'library'; S.tab = 'all'; document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === 'library')); markRail(); } renderLibrary(); });
+
+// ---------- apps we made ----------
+async function renderMade() {
+  const apps = S.made || (S.made = api.getMade ? await api.getMade() : []);
+  $('#made').innerHTML = `
+    <div class="libhead"><h1>APPS</h1><span class="count">Made by us · ${apps.length} apps</span></div>
+    <div class="madegrid">${apps.map(a => `<div class="mcard f ${a.installed ? '' : 'missing'}" tabindex="0" data-made="${esc(a.id)}">
+      <div class="mtop" style="background:linear-gradient(135deg,${a.color.join(',')})">${a.icon ? `<img src="${a.icon}" alt="">` : `<span class="mlet">${esc(a.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2))}</span>`}
+        <span class="mbadge">${a.type === 'web' ? 'WEB' : 'MAC APP'}</span></div>
+      <div class="mtext"><b>${esc(a.name)}</b><small>${esc(a.installed ? a.blurb : 'Not built on this computer yet')}</small></div></div>`).join('')}</div>`;
+  $('#made').querySelectorAll('[data-made]').forEach(el => el.onclick = () => {
+    const a = apps.find(x => x.id === el.dataset.made);
+    if (!a) return;
+    if (!a.installed) return toast(`${a.name} isn't on this computer yet`);
+    launch(a);
+  });
+}
 
 // ---------- settings ----------
 const STABS = [['appearance', 'Appearance', 'palette'], ['performance', 'Performance', 'bolt'], ['startup', 'Startup', 'boot'], ['about', 'About', 'info']];

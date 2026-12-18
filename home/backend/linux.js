@@ -192,8 +192,14 @@ module.exports = {
     const d = desktopApps();
     return { games: [...steamGames(), ...d.games], apps: d.apps };
   },
+  async getMade() {
+    // Linux can open the web ones; Mac apps are listed by the Mac version only
+    const list = JSON.parse(read(path.join(__dirname, 'made.json')) || '{"apps":[]}').apps;
+    return list.filter(a => a.web).map(a => ({ id: 'web:' + a.web, name: a.name, blurb: a.blurb, color: a.color, type: 'web', installed: true, icon: null }));
+  },
   async launch(item) {
     const id = item.id || '';
+    if (id.startsWith('web:')) { detach('xdg-open', [id.slice(4)]); return { ok: true }; }
     if (id === 'steam:store') { detach('xdg-open', ['steam://store']); return { ok: true }; }
     if (id.startsWith('steam:')) { detach('xdg-open', ['steam://rungameid/' + id.slice(6)]); return { ok: true }; }
     if (id.startsWith('app:')) { detach('gtk-launch', [id.slice(4)]); return { ok: true }; }

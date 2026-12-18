@@ -6,7 +6,7 @@ const backend = require(process.platform === 'darwin' ? './backend/mac' : './bac
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // startup video + jingle
 app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
 
-const API = ['getSystem', 'getLibrary', 'launch', 'getStats', 'getPerf', 'setPerf', 'getSettings', 'saveSettings', 'power'];
+const API = ['getSystem', 'getLibrary', 'getMade', 'launch', 'getStats', 'getPerf', 'setPerf', 'getSettings', 'saveSettings', 'power'];
 ipcMain.handle('vellium', async (_e, method, args) => {
   if (!API.includes(method)) throw new Error('unknown method ' + method);
   const r = await backend[method](...(args || []));

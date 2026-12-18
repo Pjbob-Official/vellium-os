@@ -152,8 +152,22 @@ module.exports = {
     for (const g of games) delete g.installDir;
     return { games, apps: mac.apps };
   },
+  async getMade() {
+    const list = JSON.parse(read(path.join(__dirname, 'made.json')) || '{"apps":[]}').apps;
+    return list.map(a => {
+      const mac = a.mac && a.mac.replace(/^~/, home());
+      const installed = mac ? exists(mac) : true;
+      return { id: mac ? 'app:' + mac : 'web:' + a.web, name: a.name, blurb: a.blurb, color: a.color,
+        type: mac ? 'mac' : 'web', installed, icon: mac && installed ? appIcon(mac) : null };
+    });
+  },
   async launch(item) {
     const id = item.id || '';
+    if (id.startsWith('web:')) {
+      const chrome = '/Applications/Google Chrome.app';
+      detach('open', exists(chrome) ? ['-a', chrome, id.slice(4)] : [id.slice(4)]);
+      return { ok: true };
+    }
     if (id === 'steam:store') { detach('open', ['steam://store']); return { ok: true }; }
     if (id.startsWith('steam:')) { detach('open', ['steam://rungameid/' + id.slice(6)]); return { ok: true }; }
     if (id.startsWith('pw:') || id.startsWith('app:')) { detach('open', ['-a', id.slice(id.indexOf(':') + 1)]); return { ok: true }; }

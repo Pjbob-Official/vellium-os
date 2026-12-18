@@ -34,6 +34,14 @@ if (!window.vellium) {
     mock: true,
     async getSystem() { return { user: 'Player', hostname: 'vellium-preview', version: '0.1.0 (preview on Mac)' }; },
     async getLibrary() { return { games: GAMES.map(g => ({ ...g, art: null })), apps: APPS }; },
+    async getMade() {
+      return [['Patchwork', 'Windows games on your Mac, instant replay and more', 'mac', ['#1f8f8a', '#0b3b39']],
+        ['Breakbox', 'Make beats, chop breaks, Teto sings', 'mac', ['#ff5a36', '#5c1406']],
+        ['Soundboard', 'Hotkey sounds straight into Discord', 'mac', ['#7b5cff', '#24126b']],
+        ['Keyfall', 'Piano tiles synced to real songs', 'web', ['#38bdf8', '#0c2a4a']],
+        ['Phonk Forge', 'Turn any song into a phonk edit', 'web', ['#a855f7', '#2a0b4a']]]
+        .map(([name, blurb, type, color]) => ({ id: type + ':' + name, name, blurb, type, color, installed: true, icon: null }));
+    },
     async launch(item) { return { ok: true, msg: `Would launch ${item.name} here (Mac preview)` }; },
     async getStats() {
       cpu = wobble(cpu, 8, 95, 14); gpu = wobble(gpu, 10, 99, 16);
