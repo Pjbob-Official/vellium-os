@@ -24,6 +24,7 @@ function logError(where, e) {
   try { fs.mkdirSync(path.dirname(LOG), { recursive: true }); fs.appendFileSync(LOG, `${new Date().toISOString()} ${where}: ${e && e.stack || e}\n`); } catch (_) {}
 }
 process.on('uncaughtException', e => logError('uncaught', e));
+ipcMain.on('vellium:adlog', (_e, msg) => logError('adblock', msg)); // one line per page at most
 process.on('unhandledRejection', e => logError('unhandled', e));
 
 // ---------- settings (main process owns them; every window gets changes) ----------

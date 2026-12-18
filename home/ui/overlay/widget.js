@@ -413,7 +413,7 @@ function browser_() {
   $('#shield').onclick = () => {
     const next = { block: 'stealth', stealth: 'off', off: 'block' }[settings.adblock || 'block'];
     api.saveSettings({ adblock: next });
-    toast({ block: 'Ad blocker: Block (ads never load)', stealth: 'Ad blocker: Stealth (ads load but are moved off-screen)', off: 'Ad blocker: Off' }[next]);
+    toast({ block: 'Ad blocker: Block (ads never load)', stealth: 'Ad blocker: Stealth (ads load hidden, sites can’t tell)', off: 'Ad blocker: Off' }[next]);
     setTimeout(() => { tabs.forEach(t => { try { blocked.delete(t.wv.getWebContentsId()); } catch (e) {} t.wv.reload(); }); shield(); }, 300);
   };
   const toUrl = q => /^[a-z]+:\/\//i.test(q) ? q : /^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(q) ? 'https://' + q : 'https://www.google.com/search?q=' + encodeURIComponent(q);
@@ -476,7 +476,7 @@ function settings_() {
       <div class="themes">${THEMES.map(t => `<div class="th ${settings.theme === t.id ? 'on' : ''}" data-th="${t.id}" style="background:${t.wall}"><span>${t.name.split(' ')[0]}</span><i style="background:${t.accent};box-shadow:0 0 8px ${t.accent}"></i></div>`).join('')}</div>
       <div class="row"><div class="st"><b>App icons</b><small>Colour, or silver to match the chrome look</small></div>
         <button class="tab ${settings.iconStyle !== 'silver' ? 'on' : ''}" data-icons="color">Colour</button><button class="tab ${settings.iconStyle === 'silver' ? 'on' : ''}" data-icons="silver">Silver</button></div>
-      <div class="row"><div class="st"><b>Ad blocker</b><small>Block: ads never load. Stealth: ads load but get moved off-screen, so sites can't tell. YouTube video ads are skipped either way.</small></div>
+      <div class="row"><div class="st"><b>Ad blocker</b><small>Block: ads never load (fastest; YouTube can sometimes notice). Stealth: ads load but stay hidden, so sites can't tell. On YouTube they play muted behind a cover and get skipped the moment YouTube allows.</small></div>
         ${['block', 'stealth', 'off'].map(m => `<button class="tab ${(settings.adblock || 'block') === m ? 'on' : ''}" data-ab="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>
       <div class="h">OVERLAY</div>
       <div class="row"><div class="st"><b>Open the overlay</b><small>Click, then press the keys you want</small></div><button class="keycap" id="key">${keyLabel(settings.overlayKey)}</button></div>
