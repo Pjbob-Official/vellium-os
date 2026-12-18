@@ -274,7 +274,7 @@ function registerOverlayKey() {
 }
 
 // ---------- IPC ----------
-const API = ['getSystem', 'getLibrary', 'getMade', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'ytSearch', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
+const API = ['getSystem', 'getLibrary', 'getMade', 'getAllApps', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'ytSearch', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
 ipcMain.handle('vellium', async (_e, method, args) => {
   if (method === 'getSettings') return settings;
   if (method === 'saveSettings') { mergeSettings(args[0] || {}); return true; }

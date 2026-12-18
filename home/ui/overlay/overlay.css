@@ -222,3 +222,6 @@ body.silver .lt.app img.appicon { filter: grayscale(1) brightness(1.18) contrast
 .ytweb { flex: 1; position: relative; background: #000; }
 .ytweb webview { position: absolute; inset: 0; width: 100%; height: 100%; }
 @media (max-width: 520px) { .ytpane { grid-column: 1; } }
+
+/* YouTube pane playing in the background while you browse your songs */
+.ytpane.parked { position: fixed; left: -10000px; top: 0; width: 480px; height: 320px; }

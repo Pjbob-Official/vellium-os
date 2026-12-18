@@ -60,15 +60,15 @@ function performance_() {
 // ---------- launch ----------
 async function launch_() {
   let tab = 'games';
-  const lib = await api.getLibrary(), made = api.getMade ? await api.getMade() : [];
+  const lib = await api.getLibrary(), made = api.getAllApps ? await api.getAllApps() : [];
   const games = [...lib.games].sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
   const render = () => {
-    const items = tab === 'games' ? games : made.filter(a => a.installed);
+    const items = tab === 'games' ? games : made;
     $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">
-      <div class="tabs"><button class="tab ${tab === 'games' ? 'on' : ''}" data-t="games">Games</button><button class="tab ${tab === 'apps' ? 'on' : ''}" data-t="apps">Our apps</button></div>
+      <div class="tabs"><button class="tab ${tab === 'games' ? 'on' : ''}" data-t="games">Games</button><button class="tab ${tab === 'apps' ? 'on' : ''}" data-t="apps">Apps</button></div>
       <div class="pad"><div class="lgrid">${items.map(g => tab === 'games'
         ? `<div class="lt" data-id="${esc(g.id)}">${ART.cover(g)}<div class="nm">${esc(g.name)}</div></div>`
-        : `<div class="lt app" data-id="${esc(g.id)}"><div class="top" style="background:linear-gradient(135deg,${g.color.join(',')})">${g.icon ? `<img class="appicon" src="${g.icon}">` : `<span>${esc(g.name[0])}</span>`}</div><div class="nm">${esc(g.name)}</div></div>`).join('')}</div></div></div>`;
+        : `<div class="lt app" data-id="${esc(g.id)}"><div class="top">${g.icon ? `<img class="appicon" src="${g.icon}">` : `<span>${esc(g.name[0])}</span>`}</div><div class="nm">${esc(g.name)}</div></div>`).join('')}</div></div></div>`;
     $('#body').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
     $('#body').querySelectorAll('[data-id]').forEach(el => el.onclick = async () => {
       const it = items.find(i => i.id === el.dataset.id);
@@ -143,13 +143,13 @@ async function music_() {
     if (l.songs.includes(url)) return toast(`Already in ${l.name}`);
     l.songs.push(url); saveLists(); sidebar(); toast(`Added to ${l.name}`);
   }
-  function go(v) { view = v; q = ''; renaming = false; sidebar(); main(); placeYt(); }
+  function go(v) { view = v; q = ''; renaming = false; sidebar(); main(); parkYt(); }
 
   // song list (or the Spotify / YouTube page)
   function main() {
     const yt = view.kind === 'youtube';
     $('#mmain').style.display = yt ? 'none' : '';
-    $('#ytpane').style.display = yt ? 'flex' : 'none';
+    $('#ytpane').style.display = yt || (cur() && cur().yt) ? 'flex' : 'none';
     if (yt) { ytPane(); return; }
     const options = `<option value="all">All songs</option>${lists.map(l => `<option value="list:${l.id}">${esc(l.name)}</option>`).join('')}<option value="spotify">Spotify</option><option value="youtube">YouTube</option>`;
     const sel = view.kind === 'list' ? 'list:' + view.id : view.kind;
@@ -266,55 +266,45 @@ async function music_() {
     $('#mview').querySelectorAll('[data-s]').forEach(b => b.onclick = () => api.spotify(b.dataset.s).then(() => setTimeout(spotifyView, 400)));
   }
 
-  // YouTube player: an embedded player driven by postMessage. It stays in one place in the page
-  // (moving an iframe reloads it) and is shown over the YouTube view, or parked off-screen.
-  const yt = { frame: null, playing: false, t: 0, d: 0, id: null };
-  function ytEnsure() {
-    if (yt.frame) return;
-    yt.frame = document.createElement('iframe');
-    yt.frame.id = 'ytframe';
-    yt.frame.allow = 'autoplay; encrypted-media';
-    document.body.appendChild(yt.frame);
-    yt.frame.onload = () => { for (const ms of [0, 300, 1000, 2500]) setTimeout(() => ytPost({ event: 'listening', id: 1, channel: 'widget' }), ms); };
+  // YouTube songs play through the real YouTube page (embeds refuse most music videos). The
+  // page lives in the YouTube pane; when you're elsewhere the pane is parked off-screen, still playing.
+  const yt = { playing: false, t: 0, d: 0, id: null, endedFor: null };
+  const YT_VIDEO = "(document.querySelector('video.html5-main-video') || document.querySelector('video'))";
+  const ytJs = code => { if (!ytWeb) return Promise.resolve(null); try { return ytWeb.executeJavaScript(code).catch(() => null); } catch (e) { return Promise.resolve(null); } };
+  setInterval(async () => {
+    if (!cur() || !cur().yt || !ytWeb) return;
+    const v = await ytJs(`(() => { const v = ${YT_VIDEO}; return v ? { t: v.currentTime, d: v.duration, p: v.paused, e: v.ended, ad: !!document.querySelector('.ad-showing') } : null; })()`);
+    if (!v || !cur() || !cur().yt) return;
+    const onSong = ytVideoId(ytWeb.getURL()) === cur().yt;
+    if (!onSong) return;
+    yt.playing = !v.p; yt.t = v.ad ? 0 : v.t; yt.d = v.ad ? 0 : (isFinite(v.d) ? v.d : 0);
+    playBtn(); progress();
+    if (v.e && yt.endedFor !== cur().yt) { yt.endedFor = cur().yt; step(1); }
+  }, 700);
+  function parkYt() {
+    const pane = $('#ytpane'); if (!pane) return;
+    const showing = view.kind === 'youtube';
+    pane.classList.toggle('parked', !showing && !!(cur() && cur().yt));
   }
-  const ytPost = o => { try { yt.frame.contentWindow.postMessage(JSON.stringify(o), '*'); } catch (e) {} };
-  const ytCmd = (func, args = []) => ytPost({ event: 'command', func, args, id: 1 });
-  addEventListener('message', e => {
-    if (!/youtube/.test(e.origin)) return;
-    let d; try { d = JSON.parse(e.data); } catch (_) { return; }
-    const info = d.info || {};
-    if (d.event === 'onError' || info.errorCode) { toast("YouTube won't play this one here. Try another."); }
-    if ('playerState' in info) { yt.playing = info.playerState === 1; if (info.playerState === 0) step(1); playBtn(); }
-    if ('currentTime' in info) yt.t = info.currentTime;
-    if ('duration' in info) yt.d = info.duration;
-    if (cur() && cur().yt) progress();
-  });
-  function placeYt() {
-    if (!yt.frame) return;
-    const slot = $('#ytslot'), show = slot && cur() && cur().yt;
-    if (slot) slot.style.height = show ? '150px' : '0';
-    if (show) { const r = slot.getBoundingClientRect(); Object.assign(yt.frame.style, { left: r.left + 12 + 'px', top: r.top + 'px', width: Math.min(267, r.width - 24) + 'px', height: '150px' }); }
-    else Object.assign(yt.frame.style, { left: '-10000px', top: '0px', width: '320px', height: '180px' });
-  }
-  addEventListener('resize', placeYt);
   const cur = () => queue[idx];
   const isPaused = () => (cur() && cur().yt ? !yt.playing : audio.paused);
   const curTime = () => (cur() && cur().yt ? yt.t : audio.currentTime);
   const curDur = () => (cur() && cur().yt ? yt.d : audio.duration);
   function startSong(s) {
-    pauseYtWeb();
     if (s.yt) {
-      audio.pause(); ytEnsure(); yt.t = 0; yt.d = 0; yt.id = s.yt;
-      yt.frame.src = `https://www.youtube-nocookie.com/embed/${s.yt}?autoplay=1&enablejsapi=1&playsinline=1&rel=0&modestbranding=1`;
+      audio.pause();
+      ytPane();
+      yt.t = 0; yt.d = 0; yt.id = s.yt; yt.endedFor = null;
+      ytWeb.loadURL(`https://www.youtube.com/watch?v=${s.yt}`);
     } else {
-      if (yt.frame && yt.id) { ytCmd('pauseVideo'); yt.playing = false; }
+      pauseYtWeb();
       audio.src = s.url; audio.play();
     }
-    placeYt();
+    parkYt();
   }
   function togglePlay() {
     if (idx < 0) return playFrom(viewSongs().length ? viewSongs() : songs, 0);
-    if (cur().yt) { ytCmd(yt.playing ? 'pauseVideo' : 'playVideo'); yt.playing = !yt.playing; playBtn(); }
+    if (cur().yt) { ytJs(`(() => { const v = ${YT_VIDEO}; if (v) { v.paused ? v.play() : v.pause(); } })()`); yt.playing = !yt.playing; playBtn(); }
     else if (audio.paused) audio.play(); else audio.pause();
   }
   function playBtn() { const b = $('#bplay'); if (b) b.innerHTML = isPaused() ? PLAYER.play : PLAYER.pause; }
@@ -334,7 +324,7 @@ async function music_() {
     $('#seek').onclick = e => { if (curDur()) seekTo(e.offsetX / e.currentTarget.clientWidth * curDur()); };
     progress();
   }
-  function seekTo(t) { if (cur() && cur().yt) { ytCmd('seekTo', [t, true]); yt.t = t; } else audio.currentTime = t; progress(); }
+  function seekTo(t) { if (cur() && cur().yt) { ytJs(`(() => { const v = ${YT_VIDEO}; if (v) v.currentTime = ${+t || 0}; })()`); yt.t = t; } else audio.currentTime = t; progress(); }
   function highlight() {
     const s = queue[idx];
     document.querySelectorAll('#mlist .srow').forEach(el => el.classList.toggle('on', !!s && el.dataset.url === s.url));

@@ -205,6 +205,10 @@ const settingsFile = () => path.join(home(), '.config/vellium/settings.json');
 
 // ---------- API ----------
 module.exports = {
+  async getAllApps() {
+    const d = desktopApps();
+    return [...d.apps, ...d.games].map(a => ({ id: a.id, name: a.name, icon: null })).sort((a, b) => a.name.localeCompare(b.name));
+  },
   parseVdf, parseDesktop, steamGames, fileUrl, findMusic,
   async getMusic() { return findMusic([[path.join(home(), 'Music'), 3], [path.join(home(), 'Desktop'), 1]]); },
   async spotify(cmd) {

@@ -191,19 +191,22 @@ function renderFiles() {
 
 // ---------- apps we made ----------
 async function renderMade() {
-  const apps = S.made || (S.made = api.getMade ? await api.getMade() : []);
-  $('#made').innerHTML = `
-    <div class="libhead"><h1>APPS</h1><span class="count">Made by us · ${apps.length} apps</span></div>
-    <div class="madegrid">${apps.map(a => `<div class="mcard f ${a.installed ? '' : 'missing'}" tabindex="0" data-made="${esc(a.id)}">
-      <div class="mtop" style="background:linear-gradient(135deg,${a.color.join(',')})">${a.icon ? `<img src="${a.icon}" alt="">` : `<span class="mlet">${esc(a.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2))}</span>`}
-        <span class="mbadge">${a.type === 'web' ? 'WEB' : 'MAC APP'}</span></div>
-      <div class="mtext"><b>${esc(a.name)}</b><small>${esc(a.installed ? a.blurb : 'Not built on this computer yet')}</small></div></div>`).join('')}</div>`;
-  $('#made').querySelectorAll('[data-made]').forEach(el => el.onclick = () => {
-    const a = apps.find(x => x.id === el.dataset.made);
-    if (!a) return;
-    if (!a.installed) return toast(`${a.name} isn't on this computer yet`);
-    launch(a);
-  });
+  const draw = () => {
+    const q = (S.appsQ || '').toLowerCase();
+    const apps = (S.allApps || []).filter(a => !q || a.name.toLowerCase().includes(q));
+    const grid = $('#appgrid');
+    if (!grid) return;
+    grid.innerHTML = !S.allApps ? '<div class="empty">Finding your apps…</div>' : apps.length ? apps.map(a => `<div class="acard f" tabindex="0" data-app="${esc(a.id)}">
+      <div class="atile">${a.icon ? `<img src="${a.icon}" alt="">` : `<span>${esc(a.name[0])}</span>`}</div><b>${esc(a.name)}</b></div>`).join('') : '<div class="empty">No apps match.</div>';
+    grid.querySelectorAll('[data-app]').forEach(el => el.onclick = () => { const a = S.allApps.find(x => x.id === el.dataset.app); if (a) launch(a); });
+    $('#appcount').textContent = S.allApps ? `${apps.length} apps` : '';
+  };
+  $('#made').innerHTML = `<div class="libhead"><h1>APPS</h1><span class="count" id="appcount"></span>
+      <label class="search appsearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="appq" class="f" placeholder="Search apps" value="${esc(S.appsQ || '')}"></label></div>
+    <div class="appgrid" id="appgrid"></div>`;
+  $('#appq').oninput = e => { S.appsQ = e.target.value; draw(); };
+  draw();
+  if (api.getAllApps) { const list = await api.getAllApps(); S.allApps = list; if (S.page === 'made') draw(); }
 }
 
 // ---------- settings ----------

@@ -63,6 +63,42 @@ function appIcon(appPath) {
     return linux.fileUrl(out);
   } catch (e) { return null; }
 }
+// every app on the Mac (for the Apps page), icons converted in parallel and cached
+async function iconFor(appPath) {
+  const info = plist(appPath);
+  let file = info.CFBundleIconFile || '';
+  if (!file) return null;
+  if (!file.endsWith('.icns')) file += '.icns';
+  const src = path.join(appPath, 'Contents/Resources', file);
+  if (!exists(src)) return null;
+  const out = path.join(home(), 'Library/Caches/Vellium/icons', path.basename(appPath, '.app') + '.png');
+  try {
+    if (!exists(out) || fs.statSync(out).mtimeMs < fs.statSync(src).mtimeMs) {
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      await run('sips', ['-s', 'format', 'png', '-Z', '256', src, '--out', out]);
+    }
+    return exists(out) ? linux.fileUrl(out) : null;
+  } catch (e) { return null; }
+}
+async function allApps() {
+  const found = new Map();
+  const scan = (dir, depth) => {
+    let list = [];
+    try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of list) {
+      const full = path.join(dir, e.name);
+      if (e.name.endsWith('.app')) { const name = e.name.replace(/\.app$/, ''); if (!found.has(name) && name !== 'Vellium Home') found.set(name, full); }
+      else if (e.isDirectory() && depth > 0 && !e.name.startsWith('.')) scan(full, depth - 1);
+    }
+  };
+  for (const [d, depth] of [['/Applications', 1], [path.join(home(), 'Applications'), 1], ['/System/Applications', 1]]) scan(d, depth);
+  const entries = [...found.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }));
+  const out = new Array(entries.length);
+  let next = 0;
+  const worker = async () => { while (next < entries.length) { const i = next++; const [name, full] = entries[i]; out[i] = { id: 'app:' + full, name, icon: await iconFor(full) }; } };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return out;
+}
 const QUICK = [[/^Steam$/i, 'Steam', ['#1b2838', '#2a475e']], [/^Discord$/i, 'Discord', ['#5865f2', '#404eed']],
   [/^OBS$/i, 'OBS', ['#302e31', '#151416']], [/^(Google Chrome|Firefox|Arc|Brave Browser|Safari)$/i, 'Browser', ['#ff7139', '#a8329e']],
   [/^Patchwork$/i, 'Patchwork', ['#1f8f8a', '#0b3b39']]];
@@ -199,6 +235,7 @@ async function runningApps() {
 
 module.exports = {
   hideMacChrome, restoreMacChrome,
+  getAllApps: allApps,
   async getRunning() { return runningApps(); },
   async getSystem() {
     const pkg = JSON.parse(read(path.join(__dirname, '..', 'package.json')) || '{}');
