@@ -1,6 +1,7 @@
 // Vellium Home: the launcher shown after boot. Talks to the system only through
 // window.vellium (Electron preload on Linux, mock.js on the Mac).
 const api = window.vellium;
+const DESKTOP = new URLSearchParams(location.search).get('desktop') === '1'; // Mac desktop mode: the Vellium Dock replaces the side menu
 const $ = s => document.querySelector(s);
 const S = { page: 'home', tab: 'all', settingsTab: 'appearance', lib: { games: [], apps: [] }, settings: {}, perf: false, cpuHist: [] };
 const DEFAULTS = { theme: 'obsidian', startupVideo: true, bootDefault: 'vellium', bootTimeout: 5, overlay: true };
@@ -88,6 +89,7 @@ function navTo(where) {
   if (where === 'library') renderLibrary();
   if (where === 'settings') renderSettings();
   if (where === 'made') renderMade();
+  if (where === 'files') renderFiles();
   markRail();
   focusFirst();
 }
@@ -180,6 +182,12 @@ function renderLibrary() {
   });
 }
 $('#q').addEventListener('input', () => { if (S.page !== 'library') { S.page = 'library'; S.tab = 'all'; document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === 'library')); markRail(); } renderLibrary(); });
+
+// ---------- files (placeholder until Vellium Files is designed) ----------
+function renderFiles() {
+  $('#files').innerHTML = `<div class="libhead"><h1>FILES</h1><span class="count">Vellium Files is coming next</span></div>
+    <div class="glass" style="padding:40px;font-size:18px;color:var(--dim);max-width:820px">Your own Finder replacement goes here: browse, open, search and preview your files in the Vellium look.</div>`;
+}
 
 // ---------- apps we made ----------
 async function renderMade() {
@@ -355,6 +363,7 @@ function activate() { const el = document.querySelector('.f.focus'); if (el) el.
 function back() {
   if ($('#power').classList.contains('show')) return closeOverlay();
   if (S.page !== 'home') navTo('home');
+  else if (DESKTOP && api.overlay) api.overlay.hideHome();
 }
 addEventListener('keydown', e => {
   if (introPlaying) { endIntro(); e.preventDefault(); return; }
@@ -424,6 +433,9 @@ $('#intro').onclick = endIntro;
   tick(); setInterval(tick, 5000);
   pollStats(); setInterval(pollStats, 2000);
   requestAnimationFrame(pollPad);
+  document.body.classList.toggle('desktop', DESKTOP);
+  if (api.onNav) api.onNav(page => { if (introPlaying) endIntro(); navTo(page); });
+  if (api.onDesktop) api.onDesktop(on => document.body.classList.toggle('desktop', on));
   if (api.onSettings) api.onSettings(st => {
     const themeChanged = st.theme !== S.settings.theme;
     S.settings = Object.assign({}, DEFAULTS, st);

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vellium desktop</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: default; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+</style></head>
+<body><canvas id="c"></canvas>
+<script src="brand/vellium.js"></script>
+<script src="themes.js"></script>
+<script>
+// The blank Vellium desktop behind your apps (one per monitor): the theme's stage, faint
+// circuit traces and a small VM mark. Redraws when the theme or the screen size changes.
+const api = window.vellium;
+const c = document.getElementById('c');
+function draw() {
+  const W = innerWidth * devicePixelRatio, H = innerHeight * devicePixelRatio;
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.scale(W / 1920, H / 1080);
+  V.bg(x, { lift: 0.45 });
+  V.drawTraces(x, V.circuitTraces(960, 540, 120, 7, 22), 0.35);
+  V.drawEmblem(x, 1840, 1030, 22, { gemGlow: 0.6, rim: 0.3, alpha: 0.55 });
+  V.vignette(x, 0.7);
+}
+(async () => {
+  applyTheme((await api.getSettings()).theme);
+  draw();
+  api.onSettings(s => { applyTheme(s.theme); draw(); });
+  addEventListener('resize', draw);
+})();
+</script>
+</body></html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vellium Dock</title>
+<link rel="stylesheet" href="overlay/overlay.css">
+<style>
+  .dock { position: fixed; top: 0; bottom: 0; width: 76px; left: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0;
+    background: var(--wallSolid); background-image: var(--panel); border: 1px solid var(--edge); border-radius: 24px;
+    box-shadow: inset 0 1px 0 var(--hiEdge), 0 20px 60px rgba(0,0,0,.6); transition: transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .dock.left { transform: translateX(-120%); opacity: 0; }
+  .dock.right { transform: translateX(120%); opacity: 0; }
+  .dock.in { transform: none; opacity: 1; }
+  .dock canvas { width: 52px; height: 32px; margin-bottom: 4px; }
+  .db { width: 52px; height: 52px; border-radius: 16px; border: none; background: none; color: var(--dim); display: grid; place-items: center; cursor: pointer; position: relative; flex: none; }
+  .db:hover { color: var(--text); background: var(--well); }
+  .db.home { color: var(--accent); background: var(--accentSoft); box-shadow: inset 0 0 0 1px var(--accentEdge); }
+  .db svg { width: 24px; height: 24px; }
+  .db img { width: 40px; height: 40px; object-fit: contain; }
+  .db .tip { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px;
+    background: var(--wallSolid); border: 1px solid var(--edge); color: var(--text); opacity: 0; pointer-events: none; transition: opacity .12s; }
+  .left .db .tip { left: 62px; } .right .db .tip { right: 62px; }
+  .db:hover .tip { opacity: 1; }
+  .sep { width: 40px; height: 1px; background: var(--edge); margin: 4px 0; flex: none; }
+  .running { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+  .running::-webkit-scrollbar { width: 0; }
+  .db.app::after { content: ""; position: absolute; bottom: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+</style></head>
+<body>
+<div class="dock left" id="dock"></div>
+<script src="brand/vellium.js"></script>
+<script src="themes.js"></script>
+<script src="overlay/icons.js"></script>
+<script>
+// The Vellium Dock: slides in from the middle of the left/right screen edge (the main process
+// watches the mouse and hides it again 10 s after the mouse leaves).
+const api = window.vellium, ov = api.overlay;
+const FILES = '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>';
+const LIB = '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>';
+const SPARK = '<path d="M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4z"/>';
+const LAYERS = '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>';
+const svg = p => `<svg viewBox="0 0 24 24" class="i">${p}</svg>`;
+const BTNS = [
+  ['home', ICON('home'), 'Vellium Home', () => ov.home('home')],
+  ['library', svg(LIB), 'Library', () => ov.home('library')],
+  ['made', svg(SPARK), 'Our apps', () => ov.home('made')],
+  ['files', svg(FILES), 'Files', () => ov.home('files')],
+  ['overlay', svg(LAYERS), 'Overlay', () => ov.open()],
+  ['settings', ICON('gear'), 'Settings', () => ov.home('settings')],
+  ['power', ICON('power'), 'Power', () => ov.open('power')],
+];
+const dock = document.getElementById('dock');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function render() {
+  const running = await api.getRunning();
+  dock.innerHTML = `<canvas id="em" width="104" height="64"></canvas>
+    ${BTNS.map(([k, ic, t]) => `<button class="db ${k === 'home' ? 'home' : ''}" data-b="${k}" title="${t}">${ic}</button>`).join('')}
+    <div class="sep"></div>
+    <div class="running">${running.map(a => `<button class="db app" data-app="${esc(a.id)}" title="${esc(a.name)}">${a.icon ? `<img src="${a.icon}">` : `<b>${esc(a.name[0])}</b>`}</button>`).join('')}</div>`;
+  const c = document.getElementById('em');
+  V.drawEmblem(c.getContext('2d'), c.width / 2, c.height / 2, c.height * 0.34, { gemGlow: 1, rim: 0.45 });
+  dock.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { BTNS.find(x => x[0] === b.dataset.b)[3](); ov.hideDock(); });
+  dock.querySelectorAll('[data-app]').forEach(b => b.onclick = () => {
+    const a = running.find(x => x.id === b.dataset.app);
+    api.launch({ id: a.id, name: a.name });
+    ov.hideDock();
+  });
+}
+api.onDock(d => {
+  if (d.show) {
+    dock.className = 'dock ' + d.side;
+    dock.style.left = d.side === 'left' ? '10px' : 'auto';
+    dock.style.right = d.side === 'right' ? '10px' : 'auto';
+    render();
+    requestAnimationFrame(() => requestAnimationFrame(() => dock.classList.add('in')));
+  } else dock.classList.remove('in');
+});
+(async () => {
+  applyTheme((await api.getSettings()).theme);
+  api.onSettings(s => applyTheme(s.theme));
+})();
+</script>
+</body></html>

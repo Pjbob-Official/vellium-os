@@ -132,7 +132,55 @@ const settingsFile = () => appSupport('Vellium/settings.json');
 const SPOTIFY = ['/Applications/Spotify.app', path.join(home(), 'Applications/Spotify.app')];
 const osa = script => run('osascript', ['-e', script]);
 
+// ---------- hide the macOS Dock + menu bar while Vellium runs (backed up, restored on quit) ----------
+const BACKUP = () => appSupport('Vellium/macos-dock-backup.json');
+const sysEvents = what => `tell application "System Events" to tell dock preferences to ${what}`;
+async function hideMacChrome() {
+  if (!exists(BACKUP())) {
+    // first time (or after a clean restore): remember how things were
+    const autohide = ((await run('defaults', ['read', 'com.apple.dock', 'autohide'])) || '0').trim() === '1';
+    const delayRaw = await run('defaults', ['read', 'com.apple.dock', 'autohide-delay']);
+    const menu = ((await osa(sysEvents('get autohide menu bar'))) || 'false').trim() === 'true';
+    fs.mkdirSync(path.dirname(BACKUP()), { recursive: true });
+    await run('defaults', ['export', 'com.apple.dock', appSupport('Vellium/com.apple.dock.backup.plist')]);
+    fs.writeFileSync(BACKUP(), JSON.stringify({ autohide, delay: delayRaw ? delayRaw.trim() : null, menu, saved: new Date().toISOString() }, null, 2));
+  }
+  await run('defaults', ['write', 'com.apple.dock', 'autohide-delay', '-float', '1000']);
+  await osa(sysEvents('set autohide to true'));
+  await run('killall', ['Dock']);
+  await osa(sysEvents('set autohide menu bar to true'));
+}
+// synchronous so it finishes before the app exits
+function restoreMacChrome() {
+  let b;
+  try { b = JSON.parse(fs.readFileSync(BACKUP(), 'utf8')); } catch (e) { return; }
+  const sh = (cmd, args) => { try { execFileSync(cmd, args, { timeout: 5000, stdio: 'ignore' }); } catch (e) {} };
+  sh('osascript', ['-e', sysEvents(`set autohide menu bar to ${b.menu}`)]);
+  if (b.delay == null) sh('defaults', ['delete', 'com.apple.dock', 'autohide-delay']);
+  else sh('defaults', ['write', 'com.apple.dock', 'autohide-delay', '-float', b.delay]);
+  sh('osascript', ['-e', sysEvents(`set autohide to ${b.autohide}`)]);
+  sh('killall', ['Dock']);
+  try { fs.unlinkSync(BACKUP()); } catch (e) {}
+}
+
+// apps that are open right now (for the Vellium Dock), no permissions needed
+async function runningApps() {
+  const list = (await run('lsappinfo', ['visibleProcessList'])) || '';
+  const asns = list.match(/ASN:[0-9a-fx-]+/gi) || [];
+  const out = [];
+  for (const asn of asns.slice(0, 24)) {
+    const info = (await run('lsappinfo', ['info', '-only', 'name', '-only', 'bundlepath', asn])) || '';
+    const name = (info.match(/"LSDisplayName"="([^"]*)"/) || info.match(/^"([^"]+)"/m) || [])[1];
+    const bundle = (info.match(/"LSBundlePath"="([^"]*)"/) || info.match(/bundle path="([^"]*)"/) || [])[1];
+    if (!bundle || /Vellium Home\.app/.test(bundle)) continue;
+    out.push({ id: 'app:' + bundle, name: name || path.basename(bundle, '.app'), icon: appIcon(bundle) });
+  }
+  return out;
+}
+
 module.exports = {
+  hideMacChrome, restoreMacChrome,
+  async getRunning() { return runningApps(); },
   async getSystem() {
     const pkg = JSON.parse(read(path.join(__dirname, '..', 'package.json')) || '{}');
     return { platform: 'mac', user: os.userInfo().username, hostname: os.hostname().replace(/\.local$/, ''), version: (pkg.version || '0.0.0') + ' for Mac' };
@@ -209,6 +257,12 @@ module.exports = {
     if (on && !caffeinate) { caffeinate = spawn('caffeinate', ['-dis'], { stdio: 'ignore' }); caffeinate.on('exit', () => { caffeinate = null; }); }
     if (!on && caffeinate) { caffeinate.kill(); caffeinate = null; }
     return !!caffeinate;
+  },
+  async getPlaylists() { try { return JSON.parse(read(appSupport('Vellium/playlists.json'))) || []; } catch (e) { return []; } },
+  async savePlaylists(list) {
+    fs.mkdirSync(path.dirname(appSupport('Vellium/playlists.json')), { recursive: true });
+    fs.writeFileSync(appSupport('Vellium/playlists.json'), JSON.stringify(list, null, 2));
+    return true;
   },
   async getSettings() { try { return JSON.parse(read(settingsFile())) || {}; } catch (e) { return {}; } },
   async saveSettings(s) {

@@ -248,6 +248,12 @@ module.exports = {
     await run('powerprofilesctl', ['set', on ? 'performance' : 'balanced']);
     return this.getPerf();
   },
+  async getPlaylists() { try { return JSON.parse(read(path.join(home(), '.config/vellium/playlists.json'))) || []; } catch (e) { return []; } },
+  async savePlaylists(list) {
+    fs.mkdirSync(path.dirname(path.join(home(), '.config/vellium/playlists.json')), { recursive: true });
+    fs.writeFileSync(path.join(home(), '.config/vellium/playlists.json'), JSON.stringify(list, null, 2));
+    return true;
+  },
   async getSettings() { try { return JSON.parse(read(settingsFile())) || {}; } catch (e) { return {}; } },
   async saveSettings(s) {
     fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });

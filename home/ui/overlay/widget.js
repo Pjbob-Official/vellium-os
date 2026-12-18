@@ -82,26 +82,56 @@ async function launch_() {
 
 // ---------- music ----------
 async function music_() {
-  let tab = 'mine', songs = [], idx = -1;
+  let tab = 'mine', songs = [], lists = [], queue = [], idx = -1, openList = null, addFor = null, naming = false, shuffle = false;
   const audio = new Audio();
   audio.volume = 0.8;
   const fmt = t => isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00';
+  const byUrl = u => songs.find(x => x.url === u);
+  const saveLists = () => api.savePlaylists(lists);
   const player = (title, sub, art, playing) => `
     <div class="np"><div class="art">${art ? `<img src="${art}">` : ICON('music')}</div>
       <div class="meta"><b>${esc(title)}</b><small>${esc(sub)}</small>
-      <div class="ctl"><button class="cbtn" data-c="prev">${PLAYER.prev}</button><button class="cbtn big" data-c="play">${playing ? PLAYER.pause : PLAYER.play}</button><button class="cbtn" data-c="next">${PLAYER.next}</button></div></div></div>`;
+      <div class="ctl"><button class="cbtn" data-c="prev">${PLAYER.prev}</button><button class="cbtn big" data-c="play">${playing ? PLAYER.pause : PLAYER.play}</button><button class="cbtn" data-c="next">${PLAYER.next}</button>
+        <button class="tab ${shuffle ? 'on' : ''}" data-c="shuffle" style="margin-left:6px">Shuffle</button></div></div></div>`;
+  const songRow = (x, i, extra = '') => `<div class="song ${queue[idx] && queue[idx].url === x.url ? 'on' : ''}" data-i="${i}">${ICON('music')}<span>${esc(x.name)}</span><small>${esc(x.folder)}</small>${extra}</div>`;
   async function render() {
-    const tabs = `<div class="tabs">${[['mine', 'My music'], ['spotify', 'Spotify'], ['youtube', 'YouTube']].map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-t="${k}">${n}</button>`).join('')}</div>`;
+    const tabs = `<div class="tabs">${[['mine', 'My music'], ['lists', 'Playlists'], ['spotify', 'Spotify'], ['youtube', 'YouTube']].map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-t="${k}">${n}</button>`).join('')}</div>`;
+    const now = queue[idx];
+    const nowBlock = () => `${player(now ? now.name : 'Pick a song', now ? (openList && tab === 'lists' ? openList.name : now.folder) : `${songs.length} songs on this computer`, null, !audio.paused)}
+        <div class="seek" id="seek"><i id="pos"></i></div><div class="times"><span id="t0">0:00</span><span id="t1">${fmt(audio.duration)}</span></div>`;
     if (tab === 'mine') {
-      if (!songs.length) songs = await api.getMusic();
-      const s = songs[idx];
-      $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}
-        ${player(s ? s.name : 'Pick a song', s ? s.folder : `${songs.length} songs on this computer`, null, !audio.paused)}
-        <div class="seek" id="seek"><i id="pos"></i></div><div class="times"><span id="t0">0:00</span><span id="t1">${fmt(audio.duration)}</span></div>
-        <div class="songs">${songs.length ? songs.map((x, i) => `<div class="song ${i === idx ? 'on' : ''}" data-i="${i}">${ICON('music')}<span>${esc(x.name)}</span><small>${esc(x.folder)}</small></div>`).join('') : '<p class="muted" style="padding:10px">No music found. Songs in Music, Desktop and our song folders show up here.</p>'}</div></div>`;
-      $('#body').querySelectorAll('[data-i]').forEach(el => el.onclick = () => play(+el.dataset.i));
-      $('#seek').onclick = e => { if (audio.duration) audio.currentTime = e.offsetX / e.currentTarget.clientWidth * audio.duration; };
-      wire({ play: () => idx < 0 ? play(0) : (audio.paused ? audio.play() : audio.pause()), next: () => play((idx + 1) % songs.length), prev: () => play((idx - 1 + songs.length) % songs.length) });
+      $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}${nowBlock()}
+        <div class="songs">${songs.length ? songs.map((x, i) => songRow(x, i, `<button class="tb" data-add="${i}" title="Add to a playlist">${ICON('plus')}</button>`)
+          + (addFor === i ? `<div class="row" style="margin:4px 6px 8px">${lists.length ? lists.map((l, j) => `<button class="tab" data-to="${j}">${esc(l.name)}</button>`).join('') : '<span class="muted">No playlists yet. Make one in the Playlists tab.</span>'}</div>` : '')).join('')
+          : '<p class="muted" style="padding:10px">No music found. Songs in Music, Desktop and our song folders show up here.</p>'}</div></div>`;
+      $('#body').querySelectorAll('[data-i]').forEach(el => el.onclick = e => { if (e.target.closest('[data-add]')) return; playFrom(songs, +el.dataset.i); });
+      $('#body').querySelectorAll('[data-add]').forEach(el => el.onclick = () => { addFor = addFor === +el.dataset.add ? null : +el.dataset.add; render(); });
+      $('#body').querySelectorAll('[data-to]').forEach(el => el.onclick = () => {
+        const l = lists[+el.dataset.to], song = songs[addFor];
+        if (!l.songs.includes(song.url)) { l.songs.push(song.url); saveLists(); toast(`Added to ${l.name}`); } else toast(`Already in ${l.name}`);
+        addFor = null; render();
+      });
+    } else if (tab === 'lists') {
+      if (!openList) {
+        $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}<div class="pad">
+          ${naming ? `<div class="row"><input class="url" id="pname" placeholder="Playlist name" style="flex:1"><button class="btn metal" id="pmake">Make</button></div>` : `<button class="btn metal" id="pnew" style="margin-bottom:12px">${ICON('plus')}New playlist</button>`}
+          ${lists.map((l, j) => `<div class="pw" data-open="${j}">${ICON('music')}<div>${esc(l.name)}<small>${l.songs.length} song${l.songs.length === 1 ? '' : 's'}</small></div></div>`).join('') || '<p class="muted">No playlists yet.</p>'}</div></div>`;
+        const pn = $('#pnew'); if (pn) pn.onclick = () => { naming = true; render(); setTimeout(() => $('#pname').focus(), 30); };
+        const make = () => { const n = $('#pname').value.trim(); if (!n) return; lists.push({ id: Date.now().toString(36), name: n, songs: [] }); saveLists(); naming = false; render(); };
+        const pm = $('#pmake'); if (pm) { pm.onclick = make; $('#pname').onkeydown = e => { if (e.key === 'Enter') make(); if (e.key === 'Escape') { naming = false; render(); } }; }
+        $('#body').querySelectorAll('[data-open]').forEach(el => el.onclick = () => { openList = lists[+el.dataset.open]; render(); });
+      } else {
+        const ls = openList.songs.map(byUrl).filter(Boolean);
+        $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}${nowBlock()}
+          <div style="display:flex;gap:8px;align-items:center;padding:6px 14px"><button class="tb" id="pback">${ICON('back')}</button><b style="flex:1">${esc(openList.name)}</b>
+            <button class="btn metal" id="pplay" ${ls.length ? '' : 'disabled'}>Play</button><button class="btn" id="pdel">Delete</button></div>
+          <div class="songs">${ls.map((x, i) => songRow(x, i, `<button class="tb" data-rm="${i}" title="Remove from playlist">${ICON('x')}</button>`)).join('') || '<p class="muted" style="padding:10px">Empty. Add songs with + in My music.</p>'}</div></div>`;
+        $('#pback').onclick = () => { openList = null; render(); };
+        $('#pplay').onclick = () => playFrom(ls, shuffle ? Math.floor(Math.random() * ls.length) : 0);
+        $('#pdel').onclick = () => { if ($('#pdel').dataset.sure) { lists = lists.filter(l => l !== openList); saveLists(); openList = null; render(); } else { $('#pdel').dataset.sure = 1; $('#pdel').textContent = 'Sure?'; } };
+        $('#body').querySelectorAll('[data-i]').forEach(el => el.onclick = e => { if (e.target.closest('[data-rm]')) return; playFrom(ls, +el.dataset.i); });
+        $('#body').querySelectorAll('[data-rm]').forEach(el => el.onclick = () => { openList.songs = openList.songs.filter(u => u !== ls[+el.dataset.rm].url); saveLists(); render(); });
+      }
     } else if (tab === 'spotify') {
       const st = await api.spotify('status');
       if (!st || !st.installed) {
@@ -119,19 +149,30 @@ async function music_() {
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn metal" data-yt="https://music.youtube.com">YouTube Music</button><button class="btn" data-yt="https://www.youtube.com">YouTube</button></div></div></div>`;
       $('#body').querySelectorAll('[data-yt]').forEach(b => b.onclick = () => openInBrowser(b.dataset.yt));
     }
-    $('#body').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+    if (tab === 'mine' || (tab === 'lists' && openList)) {
+      $('#seek').onclick = e => { if (audio.duration) audio.currentTime = e.offsetX / e.currentTarget.clientWidth * audio.duration; };
+      wire({ play: () => idx < 0 ? playFrom(songs, 0) : (audio.paused ? audio.play() : audio.pause()), next: () => step(1), prev: () => step(-1),
+        shuffle: () => { shuffle = !shuffle; render(); } });
+    }
+    $('#body').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; addFor = null; render(); });
   }
   const later = () => setTimeout(render, 400);
-  function wire(fns) { $('#body').querySelectorAll('[data-c]').forEach(b => b.onclick = fns[b.dataset.c]); }
-  function play(i) { if (!songs[i]) return; idx = i; audio.src = songs[i].url; audio.play(); render(); }
-  audio.onplay = audio.onpause = () => { if (tab === 'mine') render(); };
-  audio.onended = () => play((idx + 1) % songs.length);
+  function wire(fns) { $('#body').querySelectorAll('[data-c]').forEach(b => { if (fns[b.dataset.c]) b.onclick = fns[b.dataset.c]; }); }
+  function playFrom(list, i) { if (!list[i]) return; queue = list.slice(); idx = i; audio.src = queue[i].url; audio.play(); render(); }
+  function step(d) {
+    if (!queue.length) return;
+    idx = shuffle ? Math.floor(Math.random() * queue.length) : (idx + d + queue.length) % queue.length;
+    audio.src = queue[idx].url; audio.play(); render();
+  }
+  audio.onplay = audio.onpause = () => { if (tab === 'mine' || tab === 'lists') render(); };
+  audio.onended = () => step(1);
   audio.ontimeupdate = () => {
     const p = $('#pos'); if (!p) return;
     p.style.width = (audio.currentTime / (audio.duration || 1) * 100) + '%';
     $('#t0').textContent = fmt(audio.currentTime); $('#t1').textContent = fmt(audio.duration);
   };
   setInterval(() => { if (tab === 'spotify') render(); }, 4000);
+  [songs, lists] = await Promise.all([api.getMusic(), api.getPlaylists ? api.getPlaylists() : []]);
   render();
 }
 // tell the browser widget to open a page (widgets share storage: same app, same origin)

@@ -1,7 +1,9 @@
-// Vellium (Electron main): the Home window (the session's shell), the overlay (a blurred
-// backdrop on every monitor + floating widget windows) and "OS mode" on the Mac.
+// Vellium (Electron main): Home, the overlay (Option+Tab), and on the Mac the Vellium desktop:
+// a blank Vellium layer behind apps on every monitor, the macOS Dock + menu bar hidden, and the
+// Vellium Dock that slides in from the middle of the left/right screen edge.
 const { app, BrowserWindow, ipcMain, globalShortcut, screen } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const backend = require(process.platform === 'darwin' ? './backend/mac' : './backend/linux');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // startup video + jingle
@@ -14,6 +16,14 @@ const ESCAPE_KEY = 'Control+Alt+Command+Q'; // emergency exit on the Mac, always
 const DEFAULTS = { osMode: true, overlayKey: isMac ? 'Alt+Tab' : 'Super+Tab', overlayLayout: {} };
 let settings = {};
 let home = null;
+
+// errors only, to ~/Library/Logs/Vellium/main.log (Mac) or ~/.local/state/vellium/main.log
+const LOG = isMac ? path.join(app.getPath('home'), 'Library/Logs/Vellium/main.log') : path.join(app.getPath('home'), '.local/state/vellium/main.log');
+function logError(where, e) {
+  try { fs.mkdirSync(path.dirname(LOG), { recursive: true }); fs.appendFileSync(LOG, `${new Date().toISOString()} ${where}: ${e && e.stack || e}\n`); } catch (_) {}
+}
+process.on('uncaughtException', e => logError('uncaught', e));
+process.on('unhandledRejection', e => logError('unhandled', e));
 
 // ---------- settings (main process owns them; every window gets changes) ----------
 async function loadSettings() {
@@ -28,49 +38,138 @@ function mergeSettings(s) {
   settings = Object.assign({}, settings, s, { overlayLayout: settings.overlayLayout }); // layout is main's alone
   saveSettings();
   broadcast();
-  if (before.osMode !== settings.osMode) applyOsMode();
+  if (before.osMode !== settings.osMode) applyDesktopMode();
   if (before.overlayKey !== settings.overlayKey) registerOverlayKey();
 }
-
-// ---------- Home + OS mode ----------
 const webPrefs = extra => Object.assign({ preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false }, extra);
-// OS mode (Mac): Home takes the whole screen like an OS. Kiosk hides the Dock and menu bar and
-// blocks Cmd-Tab while Home is in front. Linux always runs Home as the kiosk shell.
-function applyOsMode() {
-  if (!home || WINDOWED) return;
-  if (!isMac) { home.setKiosk(true); return; }
-  if (home.isVisible()) home.setKiosk(!!settings.osMode);
-}
-function showHome() {
-  if (!home) return;
-  home.show();
-  if (!WINDOWED) { if (isMac && settings.osMode) home.setKiosk(true); else home.setFullScreen(true); }
-  home.focus();
-  home.webContents.send('vellium:focus');
-}
-// a game is starting: step aside so it gets the screen (Option+Tab brings Vellium back)
-function stepAside() {
-  if (!home || !isMac) return;
-  home.setKiosk(false);
-  home.hide();
-}
+const desktopMode = () => isMac && !WINDOWED && settings.osMode !== false;
+
+// ---------- Home ----------
+// Linux: Home is the kiosk shell. Mac desktop mode: Home is a page you open from the Vellium
+// Dock (no side menu; the Dock replaces it), covering the main monitor over the desktop layer.
 function createHome() {
   home = new BrowserWindow({
-    fullscreen: !WINDOWED, backgroundColor: '#000000', show: false, autoHideMenuBar: true,
+    show: false, backgroundColor: '#000000', autoHideMenuBar: true,
+    frame: !desktopMode(), fullscreen: !isMac && !WINDOWED, kiosk: !isMac && !WINDOWED,
     webPreferences: webPrefs(),
   });
-  home.loadFile(path.join(__dirname, 'ui', 'index.html'));
-  home.once('ready-to-show', () => { home.show(); applyOsMode(); });
+  home.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { desktop: desktopMode() ? '1' : '0' } });
+  home.once('ready-to-show', () => showHome());
   // a game took over the screen; when Home gets focus back, refresh "recent"
   home.on('focus', () => home.webContents.send('vellium:focus'));
-  home.on('close', () => { home = null; });
+  home.on('close', e => { if (!quitting) { e.preventDefault(); home.hide(); } });
+}
+function showHome(page) {
+  if (!home) return;
+  if (isMac && !WINDOWED) {
+    const d = screen.getPrimaryDisplay();
+    if (desktopMode()) home.setBounds(d.bounds); else home.setFullScreen(true);
+  }
+  home.show();
+  home.focus();
+  if (page) home.webContents.send('vellium:nav', page);
+  home.webContents.send('vellium:focus');
+}
+// a game or app is starting: step aside so it gets the screen
+function stepAside() { if (home && isMac) home.hide(); }
+
+// ---------- Mac desktop: layer behind apps + hidden Dock/menu bar ----------
+const layers = new Map(); // display id -> window
+function makeLayer(d) {
+  const w = new BrowserWindow({
+    ...d.bounds, frame: false, show: false, focusable: false, skipTaskbar: true, hasShadow: false,
+    resizable: false, movable: false, enableLargerThanScreen: true, backgroundColor: '#000000',
+    webPreferences: webPrefs(),
+  });
+  // just above the Finder desktop (icons hidden) and below every app window
+  w.setAlwaysOnTop(true, 'normal', -1);
+  w.setVisibleOnAllWorkspaces(true);
+  w.loadFile(path.join(__dirname, 'ui', 'desktop.html'));
+  w.once('ready-to-show', () => w.showInactive());
+  w.on('closed', () => layers.delete(d.id));
+  return w;
+}
+function syncLayers() {
+  if (!desktopMode()) { for (const w of layers.values()) w.destroy(); layers.clear(); return; }
+  const ids = new Set();
+  for (const d of screen.getAllDisplays()) {
+    ids.add(d.id);
+    if (layers.has(d.id)) layers.get(d.id).setBounds(d.bounds); else layers.set(d.id, makeLayer(d));
+  }
+  for (const [id, w] of layers) if (!ids.has(id)) w.destroy();
+}
+let chromeHidden = false;
+async function applyDesktopMode() {
+  syncLayers();
+  if (!isMac || WINDOWED) return;
+  try {
+    if (desktopMode() && !chromeHidden) { await backend.hideMacChrome(); chromeHidden = true; }
+    if (!desktopMode() && chromeHidden) { backend.restoreMacChrome(); chromeHidden = false; }
+  } catch (e) { logError('desktopMode', e); }
+  if (home) {
+    home.webContents.send('vellium:desktop', desktopMode());
+    if (!desktopMode()) home.setFullScreen(true);
+  }
 }
 
-// ---------- overlay ----------
+// ---------- Vellium Dock (Mac desktop mode) ----------
+let dock = null, dockSide = null, dockHideAt = 0;
+const DOCK_W = 96, DOCK_HOLD_MS = 10000;
+function dockBounds(d, side) {
+  const h = Math.min(Math.round(d.bounds.height * 0.72), 780);
+  return { width: DOCK_W, height: h, y: Math.round(d.bounds.y + (d.bounds.height - h) / 2),
+    x: side === 'left' ? d.bounds.x + 10 : d.bounds.x + d.bounds.width - DOCK_W - 10 };
+}
+function makeDock() {
+  dock = new BrowserWindow({
+    width: DOCK_W, height: 600, frame: false, transparent: true, show: false, skipTaskbar: true, resizable: false,
+    hasShadow: false, focusable: false, backgroundColor: '#00000000', webPreferences: webPrefs(),
+  });
+  dock.setAlwaysOnTop(true, 'floating');
+  dock.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  dock.loadFile(path.join(__dirname, 'ui', 'dock.html'));
+  dock.on('closed', () => { dock = null; });
+}
+function showDock(d, side) {
+  if (!dock) makeDock();
+  dock.setBounds(dockBounds(d, side));
+  dockSide = side;
+  dockHideAt = Date.now() + DOCK_HOLD_MS;
+  const go = () => { dock.showInactive(); dock.webContents.send('vellium:dock', { side, show: true }); };
+  if (dock.webContents.isLoading()) dock.webContents.once('did-finish-load', go); else go();
+}
+function hideDock() {
+  if (!dock || !dockSide) return;
+  dockSide = null;
+  dock.webContents.send('vellium:dock', { show: false });
+  setTimeout(() => { if (dock && !dockSide) dock.hide(); }, 220);
+}
+// watch the mouse: middle part of the left/right edge opens the Dock; it hides 10 s after
+// the mouse leaves it
+function watchEdges() {
+  setInterval(() => {
+    if (!desktopMode()) { if (dockSide) hideDock(); return; }
+    const p = screen.getCursorScreenPoint(), d = screen.getDisplayNearestPoint(p), b = d.bounds;
+    const midY = p.y > b.y + b.height * 0.3 && p.y < b.y + b.height * 0.7;
+    const side = p.x <= b.x + 1 ? 'left' : p.x >= b.x + b.width - 2 ? 'right' : null;
+    if (side && midY) {
+      const db = dockBounds(d, side);
+      if (!dockSide || !dock || dock.getBounds().x !== db.x || dock.getBounds().y !== db.y) showDock(d, side);
+      dockHideAt = Date.now() + DOCK_HOLD_MS;
+    }
+    if (dockSide && dock) {
+      const db = dock.getBounds();
+      if (p.x >= db.x - 12 && p.x <= db.x + db.width + 12 && p.y >= db.y && p.y <= db.y + db.height) dockHideAt = Date.now() + DOCK_HOLD_MS;
+      if (Date.now() > dockHideAt) hideDock();
+    }
+  }, 120);
+}
+
+// ---------- overlay (Option+Tab) ----------
 const WIDGETS = {
   performance: { w: 380, h: 330, x: 0.06, y: 0.14 },
   launch: { w: 460, h: 560, x: 0.06, y: 0.5 },
-  music: { w: 440, h: 320, x: 0.72, y: 0.14 },
+  music: { w: 460, h: 440, x: 0.72, y: 0.14 },
   browser: { w: 1040, h: 700, x: 0.28, y: 0.2 },
   settings: { w: 440, h: 520, x: 0.72, y: 0.48 },
   power: { w: 360, h: 380, x: 0.4, y: 0.3 },
@@ -131,17 +230,20 @@ function showWidget(type) {
   const w = widget(type);
   if (w.webContents.isLoading()) w.once('ready-to-show', () => w.showInactive()); else w.showInactive();
 }
-function openOverlay() {
+function openOverlay(focusType) {
   overlayOpen = true;
+  hideDock();
   for (const d of screen.getAllDisplays()) {
     const b = backdrops.get(d.id) || backdrops.set(d.id, makeBackdrop(d)).get(d.id);
     b.setBounds(d.bounds);
     if (b.webContents.isLoading()) b.once('ready-to-show', () => overlayOpen && b.show()); else b.show();
   }
+  if (focusType) wstate(focusType).open = true;
   for (const type of Object.keys(WIDGETS)) if (wstate(type).open) showWidget(type);
   app.focus({ steal: true });
   const primary = backdrops.get(screen.getPrimaryDisplay().id);
   if (primary) primary.focus();
+  if (focusType) widget(focusType).focus();
   broadcastOverlay();
 }
 function closeOverlay() {
@@ -150,7 +252,7 @@ function closeOverlay() {
   for (const [type, w] of widgets) if (!wstate(type).pinned) w.hide();
   broadcastOverlay();
 }
-const toggleOverlay = () => (overlayOpen ? closeOverlay() : openOverlay());
+function toggleOverlay() { try { overlayOpen ? closeOverlay() : openOverlay(); } catch (e) { logError('toggleOverlay', e); } }
 function overlayState() {
   const ws = {};
   for (const type of Object.keys(WIDGETS)) ws[type] = { open: wstate(type).open, pinned: wstate(type).pinned };
@@ -161,17 +263,18 @@ function registerOverlayKey() {
   globalShortcut.unregisterAll();
   let ok = false;
   try { ok = globalShortcut.register(settings.overlayKey, toggleOverlay); } catch (e) { ok = false; }
+  if (!ok) logError('overlayKey', `could not register ${settings.overlayKey}`);
   if (!ok && settings.overlayKey !== DEFAULTS.overlayKey) { settings.overlayKey = DEFAULTS.overlayKey; try { globalShortcut.register(settings.overlayKey, toggleOverlay); } catch (e) {} }
   if (isMac) globalShortcut.register(ESCAPE_KEY, () => app.quit());
   return ok;
 }
 
 // ---------- IPC ----------
-const API = ['getSystem', 'getLibrary', 'getMade', 'getMusic', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
+const API = ['getSystem', 'getLibrary', 'getMade', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
 ipcMain.handle('vellium', async (_e, method, args) => {
   if (method === 'getSettings') return settings;
   if (method === 'saveSettings') { mergeSettings(args[0] || {}); return true; }
-  if (!API.includes(method)) throw new Error('unknown method ' + method);
+  if (!API.includes(method) || !backend[method]) throw new Error('unknown method ' + method);
   const r = await backend[method](...(args || []));
   if (r && r.quit) setTimeout(() => app.quit(), 150);
   if (method === 'launch' && r && r.ok && !String((args[0] || {}).id).startsWith('web:')) { closeOverlay(); stepAside(); }
@@ -181,7 +284,10 @@ ipcMain.handle('overlay', async (e, cmd, arg, val) => {
   if (cmd === 'state') return overlayState();
   if (cmd === 'close') closeOverlay();
   if (cmd === 'toggle') toggleOverlay();
-  if (cmd === 'home') { closeOverlay(); showHome(); }
+  if (cmd === 'open') openOverlay(arg);
+  if (cmd === 'home') { closeOverlay(); showHome(arg); }
+  if (cmd === 'hideHome') { if (home) home.hide(); }
+  if (cmd === 'hideDock') hideDock();
   if (cmd === 'toggleWidget') {
     const st = wstate(arg);
     st.open = !st.open || !(widgets.get(arg) && widgets.get(arg).isVisible());
@@ -203,17 +309,28 @@ app.on('web-contents-created', (_e, wc) => {
   });
 });
 
-// ---------- start ----------
+// ---------- start / quit ----------
+let quitting = false;
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => showHome());
+// `open -n -a "Vellium Home" --args --toggle-overlay` toggles the overlay (handy for testing)
+app.on('second-instance', (_e, argv) => (argv.includes('--toggle-overlay') ? toggleOverlay() : showHome()));
 app.whenReady().then(async () => {
   await loadSettings();
+  await applyDesktopMode();
   createHome();
   registerOverlayKey();
-  screen.on('display-added', () => { if (overlayOpen) openOverlay(); });
-  screen.on('display-removed', (_e, d) => { const b = backdrops.get(d.id); if (b) b.destroy(); });
+  watchEdges();
+  screen.on('display-added', () => { syncLayers(); if (overlayOpen) openOverlay(); });
+  screen.on('display-removed', (_e, d) => { const b = backdrops.get(d.id); if (b) b.destroy(); syncLayers(); });
+  screen.on('display-metrics-changed', () => syncLayers());
 });
 app.on('activate', () => showHome());
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => globalShortcut.unregisterAll());
-app.on('before-quit', () => backend.stop && backend.stop());
+// closing Vellium always gives the Mac its Dock and menu bar back
+app.on('before-quit', () => {
+  quitting = true;
+  if (isMac) backend.restoreMacChrome();
+  if (backend.stop) backend.stop();
+});
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { if (isMac) backend.restoreMacChrome(); app.exit(0); });
