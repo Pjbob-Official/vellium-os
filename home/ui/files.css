@@ -23,7 +23,7 @@
 .fxrt img { width: 100%; height: 100%; object-fit: cover; }
 .fxrt .fi { width: 40px; height: 40px; }
 .fxrc:hover .fxrt { border-color: var(--accentEdge); }
-.fxrc b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxrc b { font-size: 14px; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
 .fxrc small { color: var(--dim); font-size: 12.5px; }
 .fxcats { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
 .fxcat { position: relative; padding: 22px 22px 20px; border-radius: var(--r); cursor: pointer; background: var(--panel); border: 1px solid var(--edge); overflow: hidden;
@@ -44,7 +44,7 @@
 .fxpl:hover { background: var(--well); color: var(--text); }
 .fxpl.on { background: var(--well); color: var(--text); border-color: var(--edge); }
 .fxpl .fi { width: 19px; height: 19px; }
-.fxpl span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxpl span { word-break: break-word; }
 .drop { outline: 2px solid var(--accent) !important; outline-offset: -2px; background: var(--accentSoft) !important; }
 .fxmain { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); overflow: hidden; }
 .fxbar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--edge); }
@@ -63,7 +63,7 @@
 .fxitems::-webkit-scrollbar { width: 0; }
 .fxitems.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; align-content: start; }
 .fxit { cursor: default; border-radius: 12px; border: 1px solid transparent; user-select: none; }
-.fxitems.icons .fxit { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; text-align: center; }
+.fxitems.icons .fxit { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 12px 6px; text-align: center; }
 .fxit:hover { background: var(--well); }
 .fxit.sel { background: var(--accentSoft); border-color: var(--accentEdge); }
 .fxit.cut { opacity: .45; }
@@ -73,7 +73,7 @@
 .fxt.folder { color: var(--accent); }
 .fxt.folder .fi { fill: var(--accentSoft); }
 .fxt.audio { color: #b77bff; } .fxt.video { color: #ff4f6d; } .fxt.archive { color: #c8a27a; } .fxt.code { color: #7dd3fc; } .fxt.doc { color: #9fb6ff; }
-.fxn { font-size: 13.5px; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.fxn { font-size: 13.5px; line-height: 1.3; max-width: 100%; word-break: break-word; overflow-wrap: anywhere; } /* full names, wrapped */
 .fxitems.list .fxlh, .fxitems.list .fxit { display: grid; grid-template-columns: 1fr 170px 100px 90px; align-items: center; gap: 12px; padding: 6px 10px; }
 .fxitems.list .fxlh { color: var(--dim); font-size: 12px; letter-spacing: .12em; font-weight: 700; text-transform: uppercase; padding-bottom: 8px; border-bottom: 1px solid var(--edge); margin-bottom: 4px; }
 .fxitems.list .fxit { grid-template-columns: 30px 1fr 170px 100px 90px; font-size: 14px; color: var(--dim); }
@@ -81,7 +81,7 @@
 .fxitems.list .fxlh span:first-child { grid-column: 2; }
 .fxitems.list .fxt { width: 26px; height: 26px; border-radius: 5px; }
 .fxitems.list .fxt .fi { width: 20px; height: 20px; }
-.fxitems.list .fxn { color: var(--text); -webkit-line-clamp: 1; text-align: left; }
+.fxitems.list .fxn { color: var(--text); text-align: left; }
 .fxren { width: 100%; font: inherit; font-size: 13.5px; color: var(--text); background: var(--wallSolid); border: 1px solid var(--accentEdge); border-radius: 6px; padding: 2px 6px; outline: none; text-align: center; }
 .fxstatus { padding: 8px 14px; border-top: 1px solid var(--edge); color: var(--dim); font-size: 13px; }
 .fxprev { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
