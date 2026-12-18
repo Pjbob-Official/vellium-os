@@ -187,3 +187,8 @@ kbd { font-family: inherit; font-weight: 700; color: var(--text); border: 1px so
 body.desktop .rail { display: none; }
 body.desktop .page { left: 28px; }
 body.desktop .hint { right: 444px; }
+
+/* text boxes: quiet focus (no bright ring, which reads as a white box in Obsidian) */
+.search:focus-within { border-color: var(--well2); background: var(--well); }
+.search input.f:focus, .search input.f.focus, .search input:focus-visible { box-shadow: none !important; outline: none; }
+.search input { caret-color: var(--text); }

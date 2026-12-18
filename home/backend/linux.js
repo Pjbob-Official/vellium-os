@@ -248,6 +248,7 @@ module.exports = {
     await run('powerprofilesctl', ['set', on ? 'performance' : 'balanced']);
     return this.getPerf();
   },
+  ytSearch: q => require('./youtube').ytSearch(q),
   async getPlaylists() { try { return JSON.parse(read(path.join(home(), '.config/vellium/playlists.json'))) || []; } catch (e) { return []; } },
   async savePlaylists(list) {
     fs.mkdirSync(path.dirname(path.join(home(), '.config/vellium/playlists.json')), { recursive: true });

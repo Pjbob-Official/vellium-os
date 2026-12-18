@@ -277,6 +277,7 @@ module.exports = {
     if (!on && caffeinate) { caffeinate.kill(); caffeinate = null; }
     return !!caffeinate;
   },
+  ytSearch: q => require('./youtube').ytSearch(q),
   async getPlaylists() { try { return JSON.parse(read(appSupport('Vellium/playlists.json'))) || []; } catch (e) { return []; } },
   async savePlaylists(list) {
     fs.mkdirSync(path.dirname(appSupport('Vellium/playlists.json')), { recursive: true });

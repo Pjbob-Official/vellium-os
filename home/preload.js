@@ -4,7 +4,7 @@ const call = method => (...args) => ipcRenderer.invoke('vellium', method, args);
 contextBridge.exposeInMainWorld('vellium', {
   getSystem: call('getSystem'), getLibrary: call('getLibrary'), getMade: call('getMade'), getMusic: call('getMusic'),
   spotify: call('spotify'), launch: call('launch'), getStats: call('getStats'), getRunning: call('getRunning'),
-  getPlaylists: call('getPlaylists'), savePlaylists: call('savePlaylists'),
+  getPlaylists: call('getPlaylists'), savePlaylists: call('savePlaylists'), ytSearch: call('ytSearch'),
   getPerf: call('getPerf'), setPerf: call('setPerf'), getSettings: call('getSettings'), saveSettings: call('saveSettings'),
   power: call('power'),
   onFocus: fn => ipcRenderer.on('vellium:focus', () => fn()),

@@ -30,6 +30,8 @@ npx --yes @electron/packager@20.3.1 "$STAGE" "Vellium Home" --platform=darwin --
 APP="$OUT/Vellium Home-darwin-arm64/Vellium Home.app"
 codesign --force --deep --sign - "$APP"
 
+# NO_INSTALL=1: just build into dist/ (used when Vellium is running and shouldn't be restarted)
+if [ -n "${NO_INSTALL:-}" ]; then echo "Built (not installed): $APP"; exit 0; fi
 mkdir -p "$HOME/Applications"
 rm -rf "$HOME/Applications/Vellium Home.app"
 cp -R "$APP" "$HOME/Applications/"

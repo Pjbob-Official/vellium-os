@@ -1,7 +1,7 @@
 // Vellium (Electron main): Home, the overlay (Option+Tab), and on the Mac the Vellium desktop:
 // a blank Vellium layer behind apps on every monitor, the macOS Dock + menu bar hidden, and the
 // Vellium Dock that slides in from the middle of the left/right screen edge.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require(process.platform === 'darwin' ? './backend/mac' : './backend/linux');
@@ -173,7 +173,7 @@ function watchEdges() {
 const WIDGETS = {
   performance: { w: 380, h: 330, x: 0.06, y: 0.14 },
   launch: { w: 460, h: 560, x: 0.06, y: 0.5 },
-  music: { w: 460, h: 440, x: 0.72, y: 0.14 },
+  music: { w: 620, h: 480, x: 0.62, y: 0.12 },
   browser: { w: 1040, h: 700, x: 0.28, y: 0.2 },
   settings: { w: 440, h: 520, x: 0.72, y: 0.48 },
   power: { w: 360, h: 380, x: 0.4, y: 0.3 },
@@ -274,7 +274,7 @@ function registerOverlayKey() {
 }
 
 // ---------- IPC ----------
-const API = ['getSystem', 'getLibrary', 'getMade', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
+const API = ['getSystem', 'getLibrary', 'getMade', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'ytSearch', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
 ipcMain.handle('vellium', async (_e, method, args) => {
   if (method === 'getSettings') return settings;
   if (method === 'saveSettings') { mergeSettings(args[0] || {}); return true; }
@@ -319,6 +319,11 @@ if (!app.requestSingleInstanceLock()) app.quit();
 // `open -n -a "Vellium Home" --args --toggle-overlay` toggles the overlay (handy for testing)
 app.on('second-instance', (_e, argv) => (argv.includes('--toggle-overlay') ? toggleOverlay() : showHome()));
 app.whenReady().then(async () => {
+  // YouTube's embedded player refuses pages without a referrer (ours are file://), so give it one
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/*', 'https://www.youtube.com/embed/*'] }, (d, cb) => {
+    d.requestHeaders.Referer = 'https://www.youtube.com/';
+    cb({ requestHeaders: d.requestHeaders });
+  });
   await loadSettings();
   await applyDesktopMode();
   createHome();

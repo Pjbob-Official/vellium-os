@@ -81,99 +81,265 @@ async function launch_() {
 }
 
 // ---------- music ----------
+// Sidebar (All songs, playlists, Spotify, YouTube) + searchable song list + now-playing bar.
+// Playing a song only updates the bar and the highlight, so the list never jumps.
 async function music_() {
-  let tab = 'mine', songs = [], lists = [], queue = [], idx = -1, openList = null, addFor = null, naming = false, shuffle = false;
+  let songs = [], lists = [], ytMeta = {}, queue = [], idx = -1, view = { kind: 'all' }, q = '', naming = false, shuffle = false, renaming = false;
+  let ytQ = '', ytResults = [], ytBusy = false;
   const audio = new Audio();
   audio.volume = 0.8;
   const fmt = t => isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00';
-  const byUrl = u => songs.find(x => x.url === u);
-  const saveLists = () => api.savePlaylists(lists);
-  const player = (title, sub, art, playing) => `
-    <div class="np"><div class="art">${art ? `<img src="${art}">` : ICON('music')}</div>
-      <div class="meta"><b>${esc(title)}</b><small>${esc(sub)}</small>
-      <div class="ctl"><button class="cbtn" data-c="prev">${PLAYER.prev}</button><button class="cbtn big" data-c="play">${playing ? PLAYER.pause : PLAYER.play}</button><button class="cbtn" data-c="next">${PLAYER.next}</button>
-        <button class="tab ${shuffle ? 'on' : ''}" data-c="shuffle" style="margin-left:6px">Shuffle</button></div></div></div>`;
-  const songRow = (x, i, extra = '') => `<div class="song ${queue[idx] && queue[idx].url === x.url ? 'on' : ''}" data-i="${i}">${ICON('music')}<span>${esc(x.name)}</span><small>${esc(x.folder)}</small>${extra}</div>`;
-  async function render() {
-    const tabs = `<div class="tabs">${[['mine', 'My music'], ['lists', 'Playlists'], ['spotify', 'Spotify'], ['youtube', 'YouTube']].map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-t="${k}">${n}</button>`).join('')}</div>`;
-    const now = queue[idx];
-    const nowBlock = () => `${player(now ? now.name : 'Pick a song', now ? (openList && tab === 'lists' ? openList.name : now.folder) : `${songs.length} songs on this computer`, null, !audio.paused)}
-        <div class="seek" id="seek"><i id="pos"></i></div><div class="times"><span id="t0">0:00</span><span id="t1">${fmt(audio.duration)}</span></div>`;
-    if (tab === 'mine') {
-      $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}${nowBlock()}
-        <div class="songs">${songs.length ? songs.map((x, i) => songRow(x, i, `<button class="tb" data-add="${i}" title="Add to a playlist">${ICON('plus')}</button>`)
-          + (addFor === i ? `<div class="row" style="margin:4px 6px 8px">${lists.length ? lists.map((l, j) => `<button class="tab" data-to="${j}">${esc(l.name)}</button>`).join('') : '<span class="muted">No playlists yet. Make one in the Playlists tab.</span>'}</div>` : '')).join('')
-          : '<p class="muted" style="padding:10px">No music found. Songs in Music, Desktop and our song folders show up here.</p>'}</div></div>`;
-      $('#body').querySelectorAll('[data-i]').forEach(el => el.onclick = e => { if (e.target.closest('[data-add]')) return; playFrom(songs, +el.dataset.i); });
-      $('#body').querySelectorAll('[data-add]').forEach(el => el.onclick = () => { addFor = addFor === +el.dataset.add ? null : +el.dataset.add; render(); });
-      $('#body').querySelectorAll('[data-to]').forEach(el => el.onclick = () => {
-        const l = lists[+el.dataset.to], song = songs[addFor];
-        if (!l.songs.includes(song.url)) { l.songs.push(song.url); saveLists(); toast(`Added to ${l.name}`); } else toast(`Already in ${l.name}`);
-        addFor = null; render();
-      });
-    } else if (tab === 'lists') {
-      if (!openList) {
-        $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}<div class="pad">
-          ${naming ? `<div class="row"><input class="url" id="pname" placeholder="Playlist name" style="flex:1"><button class="btn metal" id="pmake">Make</button></div>` : `<button class="btn metal" id="pnew" style="margin-bottom:12px">${ICON('plus')}New playlist</button>`}
-          ${lists.map((l, j) => `<div class="pw" data-open="${j}">${ICON('music')}<div>${esc(l.name)}<small>${l.songs.length} song${l.songs.length === 1 ? '' : 's'}</small></div></div>`).join('') || '<p class="muted">No playlists yet.</p>'}</div></div>`;
-        const pn = $('#pnew'); if (pn) pn.onclick = () => { naming = true; render(); setTimeout(() => $('#pname').focus(), 30); };
-        const make = () => { const n = $('#pname').value.trim(); if (!n) return; lists.push({ id: Date.now().toString(36), name: n, songs: [] }); saveLists(); naming = false; render(); };
-        const pm = $('#pmake'); if (pm) { pm.onclick = make; $('#pname').onkeydown = e => { if (e.key === 'Enter') make(); if (e.key === 'Escape') { naming = false; render(); } }; }
-        $('#body').querySelectorAll('[data-open]').forEach(el => el.onclick = () => { openList = lists[+el.dataset.open]; render(); });
-      } else {
-        const ls = openList.songs.map(byUrl).filter(Boolean);
-        $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}${nowBlock()}
-          <div style="display:flex;gap:8px;align-items:center;padding:6px 14px"><button class="tb" id="pback">${ICON('back')}</button><b style="flex:1">${esc(openList.name)}</b>
-            <button class="btn metal" id="pplay" ${ls.length ? '' : 'disabled'}>Play</button><button class="btn" id="pdel">Delete</button></div>
-          <div class="songs">${ls.map((x, i) => songRow(x, i, `<button class="tb" data-rm="${i}" title="Remove from playlist">${ICON('x')}</button>`)).join('') || '<p class="muted" style="padding:10px">Empty. Add songs with + in My music.</p>'}</div></div>`;
-        $('#pback').onclick = () => { openList = null; render(); };
-        $('#pplay').onclick = () => playFrom(ls, shuffle ? Math.floor(Math.random() * ls.length) : 0);
-        $('#pdel').onclick = () => { if ($('#pdel').dataset.sure) { lists = lists.filter(l => l !== openList); saveLists(); openList = null; render(); } else { $('#pdel').dataset.sure = 1; $('#pdel').textContent = 'Sure?'; } };
-        $('#body').querySelectorAll('[data-i]').forEach(el => el.onclick = e => { if (e.target.closest('[data-rm]')) return; playFrom(ls, +el.dataset.i); });
-        $('#body').querySelectorAll('[data-rm]').forEach(el => el.onclick = () => { openList.songs = openList.songs.filter(u => u !== ls[+el.dataset.rm].url); saveLists(); render(); });
+  const ytSong = r => ({ name: r.title, folder: 'YouTube' + (r.channel ? ' · ' + r.channel : ''), url: 'yt:' + r.id, yt: r.id, thumb: r.thumb });
+  const byUrl = u => u.startsWith('yt:') ? (ytMeta[u.slice(3)] && ytSong({ id: u.slice(3), ...ytMeta[u.slice(3)] })) : songs.find(x => x.url === u);
+  const saveLists = () => api.savePlaylists({ lists, yt: ytMeta });
+  const curList = () => view.kind === 'list' ? lists.find(l => l.id === view.id) : null;
+  const viewSongs = () => {
+    const base = view.kind === 'list' ? (curList() ? curList().songs.map(byUrl).filter(Boolean) : []) : songs;
+    return q ? base.filter(x => (x.name + ' ' + x.folder).toLowerCase().includes(q.toLowerCase())) : base;
+  };
+  const SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2"/></svg>';
+  const SHUF = '<svg viewBox="0 0 24 24"><path d="M3 6h4l10 12h4M3 18h4l3-3.6M14 9.6L17 6h4M18 3l3 3-3 3M18 15l3 3-3 3"/></svg>';
+  const DOTS = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>';
+
+  $('#body').innerHTML = `<div class="mus"><aside class="msb" id="msb"></aside><section class="mmain" id="mmain"></section><footer class="mbar" id="mbar"></footer></div>`;
+
+  function sidebar() {
+    const item = (kind, id, icon, name, extra = '') => `<div class="mi ${view.kind === kind && (view.id || null) === (id || null) ? 'on' : ''}" data-v="${kind}" ${id ? `data-id="${id}"` : ''}>${icon}<span>${esc(name)}</span>${extra}</div>`;
+    $('#msb').innerHTML = `${item('all', null, ICON('music'), 'All songs', `<small>${songs.length}</small>`)}
+      <div class="lbl">PLAYLISTS</div>
+      ${lists.map(l => item('list', l.id, ICON('folder'), l.name, `<small>${l.songs.length}</small>`)).join('')}
+      ${naming ? `<div class="mi"><input id="pname" placeholder="Playlist name"></div>` : `<div class="mi" id="pnew">${ICON('plus')}<span>New playlist</span></div>`}
+      <div class="lbl">MORE</div>
+      ${item('spotify', null, ICON('music'), 'Spotify')}${item('youtube', null, ICON('globe'), 'YouTube')}`;
+    $('#msb').querySelectorAll('[data-v]').forEach(el => {
+      el.onclick = () => go({ kind: el.dataset.v, id: el.dataset.id });
+      if (el.dataset.v === 'list') {
+        el.ondragover = e => { e.preventDefault(); el.classList.add('drop'); };
+        el.ondragleave = () => el.classList.remove('drop');
+        el.ondrop = e => { e.preventDefault(); el.classList.remove('drop'); addTo(lists.find(l => l.id === el.dataset.id), e.dataTransfer.getData('text/plain')); };
       }
-    } else if (tab === 'spotify') {
-      const st = await api.spotify('status');
-      if (!st || !st.installed) {
-        $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}<div class="pad"><p class="muted">Spotify isn't installed on this computer. Install the Spotify app and its controls show up here.</p>
-          <button class="btn" id="getsp">Get Spotify</button></div></div>`;
-        $('#getsp').onclick = () => api.launch({ id: 'web:https://www.spotify.com/download', name: 'Spotify' });
-      } else {
-        $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}${player(st.track || 'Nothing playing', st.artist || 'Spotify', st.art, st.playing)}
-          <p class="muted" style="padding:4px 16px">${st.running ? '' : 'Spotify isn\'t open. Press play to start it.'}</p></div>`;
-        wire({ play: () => api.spotify('playpause').then(later), next: () => api.spotify('next').then(later), prev: () => api.spotify('previous').then(later) });
+    });
+    const pn = $('#pnew'); if (pn) pn.onclick = () => { naming = true; sidebar(); $('#pname').focus(); };
+    const inp = $('#pname');
+    if (inp) {
+      inp.onkeydown = e => {
+        if (e.key === 'Enter' && inp.value.trim()) { const l = { id: Date.now().toString(36), name: inp.value.trim(), songs: [] }; lists.push(l); saveLists(); naming = false; go({ kind: 'list', id: l.id }); }
+        if (e.key === 'Escape') { naming = false; sidebar(); }
+      };
+      inp.onblur = () => { naming = false; setTimeout(sidebar, 100); };
+    }
+  }
+  function addTo(l, url, song) {
+    if (!l || !url) return;
+    if (song && song.yt) ytMeta[song.yt] = { title: song.name, channel: song.folder.replace(/^YouTube( · )?/, ''), thumb: song.thumb };
+    if (l.songs.includes(url)) return toast(`Already in ${l.name}`);
+    l.songs.push(url); saveLists(); sidebar(); toast(`Added to ${l.name}`);
+  }
+  function go(v) { view = v; q = ''; renaming = false; sidebar(); main(); placeYt(); }
+
+  // song list (or the Spotify / YouTube page)
+  function main() {
+    const options = `<option value="all">All songs</option>${lists.map(l => `<option value="list:${l.id}">${esc(l.name)}</option>`).join('')}<option value="spotify">Spotify</option><option value="youtube">YouTube</option>`;
+    const sel = view.kind === 'list' ? 'list:' + view.id : view.kind;
+    const head = title => `<div class="mhead"><select id="msel">${options}</select><h3 id="mtitle">${title}</h3>${view.kind === 'list' && curList() ? `
+      <button class="btn metal" id="pplay">Play</button><button class="btn" id="pdel">Delete</button>` : ''}</div>`;
+    if (view.kind === 'spotify' || view.kind === 'youtube') {
+      $('#mmain').innerHTML = head(view.kind === 'spotify' ? 'Spotify' : 'YouTube') + `<div class="mview" id="mview"></div>`;
+      if (view.kind === 'spotify') spotifyView(); else {
+        ytView();
       }
     } else {
-      $('#body').innerHTML = `<div style="display:flex;flex-direction:column;height:100%">${tabs}<div class="pad">
-        <p class="muted">YouTube and YouTube Music play in the Vellium browser, with ads blocked.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn metal" data-yt="https://music.youtube.com">YouTube Music</button><button class="btn" data-yt="https://www.youtube.com">YouTube</button></div></div></div>`;
-      $('#body').querySelectorAll('[data-yt]').forEach(b => b.onclick = () => openInBrowser(b.dataset.yt));
+      const l = curList();
+      $('#mmain').innerHTML = head(l ? esc(l.name) : 'All songs') + `<label class="msearch">${SEARCH}<input id="msq" placeholder="Search songs" value="${esc(q)}"></label><div class="mlist" id="mlist"></div>`;
+      $('#msq').oninput = e => { q = e.target.value; list(); };
+      if (l) {
+        $('#pplay').onclick = () => { const v = viewSongs(); playFrom(v, shuffle ? Math.floor(Math.random() * v.length) : 0); };
+        $('#pdel').onclick = () => { const b = $('#pdel'); if (b.dataset.sure) { lists = lists.filter(x => x !== l); saveLists(); go({ kind: 'all' }); } else { b.dataset.sure = 1; b.textContent = 'Sure?'; } };
+        $('#mtitle').ondblclick = () => { // double-click a playlist's name to rename it
+          $('#mtitle').innerHTML = `<input class="url" id="rn" value="${esc(l.name)}" style="width:100%;height:28px">`;
+          const rn = $('#rn'); rn.focus(); rn.select();
+          rn.onkeydown = e => { if (e.key === 'Enter' && rn.value.trim()) { l.name = rn.value.trim(); saveLists(); sidebar(); main(); } if (e.key === 'Escape') main(); };
+        };
+      }
+      list();
     }
-    if (tab === 'mine' || (tab === 'lists' && openList)) {
-      $('#seek').onclick = e => { if (audio.duration) audio.currentTime = e.offsetX / e.currentTarget.clientWidth * audio.duration; };
-      wire({ play: () => idx < 0 ? playFrom(songs, 0) : (audio.paused ? audio.play() : audio.pause()), next: () => step(1), prev: () => step(-1),
-        shuffle: () => { shuffle = !shuffle; render(); } });
-    }
-    $('#body').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; addFor = null; render(); });
+    const ms = $('#msel'); ms.value = sel;
+    ms.onchange = () => { const v = ms.value; go(v.startsWith('list:') ? { kind: 'list', id: v.slice(5) } : { kind: v }); };
   }
-  const later = () => setTimeout(render, 400);
-  function wire(fns) { $('#body').querySelectorAll('[data-c]').forEach(b => { if (fns[b.dataset.c]) b.onclick = fns[b.dataset.c]; }); }
-  function playFrom(list, i) { if (!list[i]) return; queue = list.slice(); idx = i; audio.src = queue[i].url; audio.play(); render(); }
+  function list() {
+    const v = viewSongs();
+    const playing = queue[idx];
+    $('#mlist').innerHTML = v.length ? v.map((x, i) => `<div class="srow ${playing && playing.url === x.url ? 'on' : ''}" draggable="true" data-i="${i}" data-url="${esc(x.url)}">${ICON('music')}<span class="n">${esc(x.name)}</span><small>${esc(x.folder)}</small><span class="more" data-more="${i}" title="More">${DOTS}</span></div>`).join('')
+      : `<div class="mempty">${q ? 'No songs match.' : view.kind === 'list' ? 'This playlist is empty. Drag songs onto it in the sidebar, or right-click a song.' : 'No music found. Songs in Music, Desktop and our song folders show up here.'}</div>`;
+    $('#mlist').querySelectorAll('.srow').forEach(el => {
+      el.onclick = e => { if (e.target.closest('[data-more]')) return; playFrom(v, +el.dataset.i); };
+      el.ondragstart = e => e.dataTransfer.setData('text/plain', el.dataset.url);
+      el.oncontextmenu = e => { e.preventDefault(); menu(e.clientX, e.clientY, v[+el.dataset.i]); };
+    });
+    $('#mlist').querySelectorAll('[data-more]').forEach(el => el.onclick = e => { const r = el.getBoundingClientRect(); menu(r.left - 150, r.bottom + 4, v[+el.dataset.more]); });
+  }
+  // right-click / ··· menu for a song
+  function menu(x, y, song, addOnly) {
+    closeMenu();
+    const m = document.createElement('div');
+    m.className = 'menu'; m.id = 'menu';
+    const l = curList();
+    m.innerHTML = `${addOnly ? '' : `<div data-m="play">${ICON('music')}Play</div>
+      ${l ? `<div data-m="rm">${ICON('x')}Remove from ${esc(l.name)}</div>` : ''}`}
+      <div class="h2">ADD TO PLAYLIST</div>
+      ${lists.filter(p => addOnly || p !== l).map(p => `<div data-to="${p.id}">${ICON('folder')}${esc(p.name)}</div>`).join('') || '<div class="h2" style="letter-spacing:0;font-weight:500">No other playlists yet</div>'}
+      <div data-m="new">${ICON('plus')}New playlist with this song</div>`;
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + 'px';
+    m.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + 'px';
+    m.onclick = e => {
+      const t = e.target.closest('[data-m],[data-to]'); if (!t) return;
+      if (t.dataset.m === 'play') { const v = viewSongs(); playFrom(v, v.indexOf(song)); }
+      if (t.dataset.m === 'rm') { l.songs = l.songs.filter(u => u !== song.url); saveLists(); sidebar(); list(); }
+      if (t.dataset.to) addTo(lists.find(p => p.id === t.dataset.to), song.url, song);
+      if (t.dataset.m === 'new') { if (song.yt) ytMeta[song.yt] = { title: song.name, channel: song.folder.replace(/^YouTube( · )?/, ''), thumb: song.thumb }; const p = { id: Date.now().toString(36), name: song.name, songs: [song.url] }; lists.push(p); saveLists(); sidebar(); toast(`Made playlist “${song.name}”. Double-click its name to rename it.`); }
+      closeMenu();
+    };
+    setTimeout(() => addEventListener('mousedown', outside), 0);
+  }
+  const outside = e => { if (!e.target.closest('#menu')) closeMenu(); };
+  function closeMenu() { const m = $('#menu'); if (m) m.remove(); removeEventListener('mousedown', outside); }
+
+  // YouTube: search for a song, ▶ preview it, ＋ add it to a playlist
+  function ytView() {
+    $('#mview').outerHTML = `<label class="msearch">${SEARCH}<input id="ytq" placeholder="Search YouTube for a song" value="${esc(ytQ)}"></label>
+      <div class="ytslot" id="ytslot"></div><div class="mlist" id="ytlist"></div>`;
+    const inp = $('#ytq');
+    inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim()) ytFind(inp.value.trim()); };
+    if (!ytResults.length) inp.focus();
+    ytRows();
+    placeYt();
+  }
+  async function ytFind(query) {
+    ytQ = query; ytBusy = true; ytRows();
+    try { ytResults = await api.ytSearch(query); } catch (e) { ytResults = []; }
+    ytBusy = false; ytRows();
+  }
+  function ytRows() {
+    const el = $('#ytlist'); if (!el) return;
+    const playing = queue[idx];
+    el.innerHTML = ytBusy ? '<div class="mempty">Searching YouTube…</div>' : ytResults.length ? ytResults.map((r, i) => `<div class="srow yt ${playing && playing.yt === r.id ? 'on' : ''}" data-url="yt:${r.id}">
+        <img class="yth" src="${esc(r.thumb)}" alt="" onerror="this.style.visibility='hidden'"><span class="n">${esc(r.title)}<small>${esc(r.channel)} · ${esc(r.duration)}</small></span>
+        <button class="btn" data-prev="${i}">▶ Preview</button><button class="btn metal" data-add="${i}">＋ Add</button></div>`).join('')
+      : `<div class="mempty">${ytQ ? 'Nothing found.' : 'Type a song and press Enter. Preview it, then add it to a playlist.'}</div>`;
+    const songsOf = () => ytResults.map(ytSong);
+    el.querySelectorAll('[data-prev]').forEach(b => b.onclick = () => playFrom(songsOf(), +b.dataset.prev));
+    el.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const r = b.getBoundingClientRect(); menu(r.left - 120, r.bottom + 4, ytSong(ytResults[+b.dataset.add]), true); });
+  }
+
+  async function spotifyView() {
+    const st = await api.spotify('status');
+    if (view.kind !== 'spotify') return;
+    if (!st || !st.installed) {
+      $('#mview').innerHTML = `<p class="muted">Spotify isn't installed on this computer. Install the Spotify app and its controls show up here.</p><button class="btn" id="getsp">Get Spotify</button>`;
+      $('#getsp').onclick = () => api.launch({ id: 'web:https://www.spotify.com/download', name: 'Spotify' });
+      return;
+    }
+    $('#mview').innerHTML = `<div class="np" style="padding:6px 0"><div class="art">${st.art ? `<img src="${st.art}">` : ICON('music')}</div>
+      <div class="meta"><b>${esc(st.track || 'Nothing playing')}</b><small>${esc(st.artist || (st.running ? 'Spotify' : 'Spotify isn\'t open. Press play to start it.'))}</small>
+      <div class="ctl"><button class="cbtn" data-s="previous">${PLAYER.prev}</button><button class="cbtn big" data-s="playpause">${st.playing ? PLAYER.pause : PLAYER.play}</button><button class="cbtn" data-s="next">${PLAYER.next}</button></div></div></div>`;
+    $('#mview').querySelectorAll('[data-s]').forEach(b => b.onclick = () => api.spotify(b.dataset.s).then(() => setTimeout(spotifyView, 400)));
+  }
+
+  // YouTube player: an embedded player driven by postMessage. It stays in one place in the page
+  // (moving an iframe reloads it) and is shown over the YouTube view, or parked off-screen.
+  const yt = { frame: null, playing: false, t: 0, d: 0, id: null };
+  function ytEnsure() {
+    if (yt.frame) return;
+    yt.frame = document.createElement('iframe');
+    yt.frame.id = 'ytframe';
+    yt.frame.allow = 'autoplay; encrypted-media';
+    document.body.appendChild(yt.frame);
+    yt.frame.onload = () => { for (const ms of [0, 300, 1000, 2500]) setTimeout(() => ytPost({ event: 'listening', id: 1, channel: 'widget' }), ms); };
+  }
+  const ytPost = o => { try { yt.frame.contentWindow.postMessage(JSON.stringify(o), '*'); } catch (e) {} };
+  const ytCmd = (func, args = []) => ytPost({ event: 'command', func, args, id: 1 });
+  addEventListener('message', e => {
+    if (!/youtube/.test(e.origin)) return;
+    let d; try { d = JSON.parse(e.data); } catch (_) { return; }
+    const info = d.info || {};
+    if (d.event === 'onError' || info.errorCode) { toast("YouTube won't play this one here. Try another."); }
+    if ('playerState' in info) { yt.playing = info.playerState === 1; if (info.playerState === 0) step(1); playBtn(); }
+    if ('currentTime' in info) yt.t = info.currentTime;
+    if ('duration' in info) yt.d = info.duration;
+    if (cur() && cur().yt) progress();
+  });
+  function placeYt() {
+    if (!yt.frame) return;
+    const slot = $('#ytslot'), show = slot && cur() && cur().yt;
+    if (slot) slot.style.height = show ? '150px' : '0';
+    if (show) { const r = slot.getBoundingClientRect(); Object.assign(yt.frame.style, { left: r.left + 12 + 'px', top: r.top + 'px', width: Math.min(267, r.width - 24) + 'px', height: '150px' }); }
+    else Object.assign(yt.frame.style, { left: '-10000px', top: '0px', width: '320px', height: '180px' });
+  }
+  addEventListener('resize', placeYt);
+  const cur = () => queue[idx];
+  const isPaused = () => (cur() && cur().yt ? !yt.playing : audio.paused);
+  const curTime = () => (cur() && cur().yt ? yt.t : audio.currentTime);
+  const curDur = () => (cur() && cur().yt ? yt.d : audio.duration);
+  function startSong(s) {
+    if (s.yt) {
+      audio.pause(); ytEnsure(); yt.t = 0; yt.d = 0; yt.id = s.yt;
+      yt.frame.src = `https://www.youtube-nocookie.com/embed/${s.yt}?autoplay=1&enablejsapi=1&playsinline=1&rel=0&modestbranding=1`;
+    } else {
+      if (yt.frame && yt.id) { ytCmd('pauseVideo'); yt.playing = false; }
+      audio.src = s.url; audio.play();
+    }
+    placeYt();
+  }
+  function togglePlay() {
+    if (idx < 0) return playFrom(viewSongs().length ? viewSongs() : songs, 0);
+    if (cur().yt) { ytCmd(yt.playing ? 'pauseVideo' : 'playVideo'); yt.playing = !yt.playing; playBtn(); }
+    else if (audio.paused) audio.play(); else audio.pause();
+  }
+  function playBtn() { const b = $('#bplay'); if (b) b.innerHTML = isPaused() ? PLAYER.play : PLAYER.pause; }
+
+  // bottom bar: only this and the highlight change while music plays
+  function bar() {
+    const s = queue[idx];
+    $('#mbar').innerHTML = `<div class="art">${s && s.thumb ? `<img src="${esc(s.thumb)}">` : ICON('music')}</div>
+      <div class="t"><b>${esc(s ? s.name : 'Nothing playing')}</b><small>${esc(s ? s.folder : 'Pick a song')}</small></div>
+      <div class="ctl"><button class="cbtn sh ${shuffle ? 'on' : ''}" id="bsh" title="Shuffle">${SHUF}</button><button class="cbtn" id="bprev">${PLAYER.prev}</button>
+        <button class="cbtn big" id="bplay">${isPaused() ? PLAYER.play : PLAYER.pause}</button><button class="cbtn" id="bnext">${PLAYER.next}</button></div>
+      <div class="seekrow"><span id="t0">${fmt(curTime())}</span><div class="seek" id="seek"><i id="pos"></i></div><span id="t1">${fmt(curDur())}</span></div>`;
+    $('#bplay').onclick = togglePlay;
+    $('#bnext').onclick = () => step(1);
+    $('#bprev').onclick = () => (curTime() > 3 ? seekTo(0) : step(-1));
+    $('#bsh').onclick = () => { shuffle = !shuffle; $('#bsh').classList.toggle('on', shuffle); };
+    $('#seek').onclick = e => { if (curDur()) seekTo(e.offsetX / e.currentTarget.clientWidth * curDur()); };
+    progress();
+  }
+  function seekTo(t) { if (cur() && cur().yt) { ytCmd('seekTo', [t, true]); yt.t = t; } else audio.currentTime = t; progress(); }
+  function highlight() {
+    const s = queue[idx];
+    document.querySelectorAll('#mlist .srow, #ytlist .srow').forEach(el => el.classList.toggle('on', !!s && el.dataset.url === s.url));
+  }
+  function progress() {
+    const p = $('#pos'); if (!p) return;
+    p.style.width = (curTime() / (curDur() || 1) * 100) + '%';
+    $('#t0').textContent = fmt(curTime()); $('#t1').textContent = fmt(curDur());
+  }
+  function playFrom(listSongs, i) { if (!listSongs[i]) return; queue = listSongs.slice(); idx = i; startSong(queue[i]); bar(); highlight(); }
   function step(d) {
     if (!queue.length) return;
     idx = shuffle ? Math.floor(Math.random() * queue.length) : (idx + d + queue.length) % queue.length;
-    audio.src = queue[idx].url; audio.play(); render();
+    startSong(queue[idx]); bar(); highlight();
   }
-  audio.onplay = audio.onpause = () => { if (tab === 'mine' || tab === 'lists') render(); };
+  audio.onplay = audio.onpause = playBtn;
   audio.onended = () => step(1);
-  audio.ontimeupdate = () => {
-    const p = $('#pos'); if (!p) return;
-    p.style.width = (audio.currentTime / (audio.duration || 1) * 100) + '%';
-    $('#t0').textContent = fmt(audio.currentTime); $('#t1').textContent = fmt(audio.duration);
-  };
-  setInterval(() => { if (tab === 'spotify') render(); }, 4000);
-  [songs, lists] = await Promise.all([api.getMusic(), api.getPlaylists ? api.getPlaylists() : []]);
-  render();
+  audio.ontimeupdate = () => { if (!cur() || !cur().yt) progress(); };
+  audio.onloadedmetadata = audio.ontimeupdate;
+  addEventListener('keydown', e => { if (e.key === ' ' && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $('#bplay').click(); } });
+  setInterval(() => { if (view.kind === 'spotify') spotifyView(); }, 4000);
+  let saved;
+  [songs, saved] = await Promise.all([api.getMusic(), api.getPlaylists ? api.getPlaylists() : []]);
+  if (Array.isArray(saved)) lists = saved; else { lists = (saved && saved.lists) || []; ytMeta = (saved && saved.yt) || {}; }
+  sidebar(); main(); bar();
 }
 // tell the browser widget to open a page (widgets share storage: same app, same origin)
 function openInBrowser(url) {

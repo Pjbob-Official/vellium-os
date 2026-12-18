@@ -9,13 +9,14 @@
   .dock.right { transform: translateX(120%); opacity: 0; }
   .dock.in { transform: none; opacity: 1; }
   .dock canvas { width: 52px; height: 32px; margin-bottom: 4px; }
-  .db { width: 52px; height: 52px; border-radius: 16px; border: none; background: none; color: var(--dim); display: grid; place-items: center; cursor: pointer; position: relative; flex: none; }
+  .db { width: 64px; height: 56px; border-radius: 14px; flex-direction: column; gap: 3px; display: flex !important; align-items: center; justify-content: center; border: none; background: none; color: var(--dim); display: grid; place-items: center; cursor: pointer; position: relative; flex: none; }
   .db:hover { color: var(--text); background: var(--well); }
   .db.home { color: var(--accent); background: var(--accentSoft); box-shadow: inset 0 0 0 1px var(--accentEdge); }
-  .db svg { width: 24px; height: 24px; }
-  .db img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+  .db svg { width: 22px; height: 22px; }
+  .db .lb { font-size: 10px; font-weight: 600; letter-spacing: .01em; max-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+  .db img { width: 28px; height: 28px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
   /* every open app sits on the same Vellium tile: dark glass, chrome rim, theme glow on hover */
-  .db.app { background: linear-gradient(160deg, rgba(255,255,255,.13), rgba(255,255,255,.02) 45%, rgba(0,0,0,.25)), var(--wallSolid);
+  .db.app { height: 60px; background: linear-gradient(160deg, rgba(255,255,255,.13), rgba(255,255,255,.02) 45%, rgba(0,0,0,.25)), var(--wallSolid);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px var(--edge), 0 6px 14px rgba(0,0,0,.5); border-radius: 15px; }
   .db.app:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px var(--accentEdge), 0 0 18px var(--accentGlow); background-color: var(--wallSolid); }
   .db.app b { font-size: 18px; color: var(--text); }
@@ -27,7 +28,7 @@
   .sep { width: 40px; height: 1px; background: var(--edge); margin: 4px 0; flex: none; }
   .running { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
   .running::-webkit-scrollbar { width: 0; }
-  .db.app::after { content: ""; position: absolute; bottom: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+  .db.app::after { content: ""; position: absolute; top: 4px; right: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
 </style></head>
 <body>
 <div class="dock left" id="dock"></div>
@@ -44,22 +45,22 @@ const SPARK = '<path d="M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4
 const LAYERS = '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>';
 const svg = p => `<svg viewBox="0 0 24 24" class="i">${p}</svg>`;
 const BTNS = [
-  ['home', ICON('home'), 'Vellium Home', () => ov.home('home')],
-  ['library', svg(LIB), 'Library', () => ov.home('library')],
-  ['made', svg(SPARK), 'Our apps', () => ov.home('made')],
-  ['files', svg(FILES), 'Files', () => ov.home('files')],
-  ['overlay', svg(LAYERS), 'Overlay', () => ov.open()],
-  ['settings', ICON('gear'), 'Settings', () => ov.home('settings')],
-  ['power', ICON('power'), 'Power', () => ov.open('power')],
+  ['home', ICON('home'), 'Vellium Home', () => ov.home('home'), 'Home'],
+  ['library', svg(LIB), 'Library', () => ov.home('library'), 'Library'],
+  ['made', svg(SPARK), 'Our apps', () => ov.home('made'), 'Our apps'],
+  ['files', svg(FILES), 'Files', () => ov.home('files'), 'Files'],
+  ['overlay', svg(LAYERS), 'Overlay (Option+Tab)', () => ov.open(), 'Overlay'],
+  ['settings', ICON('gear'), 'Settings', () => ov.home('settings'), 'Settings'],
+  ['power', ICON('power'), 'Power', () => ov.open('power'), 'Power'],
 ];
 const dock = document.getElementById('dock');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 async function render() {
   const running = await api.getRunning();
   dock.innerHTML = `<canvas id="em" width="104" height="64"></canvas>
-    ${BTNS.map(([k, ic, t]) => `<button class="db ${k === 'home' ? 'home' : ''}" data-b="${k}" title="${t}">${ic}</button>`).join('')}
+    ${BTNS.map(([k, ic, t, , short]) => `<button class="db ${k === 'home' ? 'home' : ''}" data-b="${k}" title="${t}">${ic}<span class="lb">${short}</span></button>`).join('')}
     <div class="sep"></div>
-    <div class="running">${running.map(a => `<button class="db app" data-app="${esc(a.id)}" title="${esc(a.name)}">${a.icon ? `<img src="${a.icon}">` : `<b>${esc(a.name[0])}</b>`}</button>`).join('')}</div>`;
+    <div class="running">${running.map(a => `<button class="db app" data-app="${esc(a.id)}" title="${esc(a.name)}">${a.icon ? `<img src="${a.icon}">` : `<b>${esc(a.name[0])}</b>`}<span class="lb">${esc(a.name)}</span></button>`).join('')}</div>`;
   const c = document.getElementById('em');
   V.drawEmblem(c.getContext('2d'), c.width / 2, c.height / 2, c.height * 0.34, { gemGlow: 1, rim: 0.45 });
   dock.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { BTNS.find(x => x[0] === b.dataset.b)[3](); ov.hideDock(); });
