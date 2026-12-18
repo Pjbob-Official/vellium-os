@@ -89,7 +89,11 @@ function retroArt(c1, c2, i) {
     return svgArt(w, h, b, `<linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c1}"/></linearGradient>`);
   }
   window.ART = { hand: ART, voxels, genArt, retroArt,
-    cover(game) { return game.art && game.art.portrait ? `<img src="${game.art.portrait}" alt="">` : (ART[game.name] ? ART[game.name]() : genArt(game.name)); },
+    cover(game) {
+      if (game.art && game.art.portrait) return `<img src="${game.art.portrait}" alt="">`;
+      if (game.icon) return genArt(game.name).replace(/<text[^]*?<\/text>/, '') + `<img class="appicon" src="${game.icon}" alt="">`;
+      return ART[game.name] ? ART[game.name]() : genArt(game.name);
+    },
     hero(game) { return game.art && game.art.hero ? `<img class="art" src="${game.art.hero}" alt="">` : voxels(1100, 300, hash(game.name) % 997, true).replace('<svg', '<svg class="art"'); },
   };
 })();

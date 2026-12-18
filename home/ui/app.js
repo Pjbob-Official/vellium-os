@@ -57,7 +57,9 @@ const ago = ts => {
   return `Played ${Math.round(h / 24)}d ago`;
 };
 const recent = () => [...S.lib.games].sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
-const srcLabel = g => g.source === 'steam' ? 'STEAM' : (g.note || 'APP').toUpperCase();
+const SRC = { steam: 'STEAM', patchwork: 'PATCHWORK', windows: 'WINDOWS', emulator: 'EMULATOR' };
+const srcLabel = g => SRC[g.source] || (g.note || 'APP').toUpperCase();
+const isMac = () => S.sys && S.sys.platform === 'mac';
 async function launch(item) {
   toast(`Starting ${item.name}…`);
   const r = await api.launch(item);
@@ -78,7 +80,7 @@ function markRail() {
 function navTo(where) {
   if (where === 'power') return openPower();
   if (where === 'store') return launch({ id: 'steam:store', name: 'Steam Store', source: 'steam-store' });
-  if (where === 'emulators') { S.tab = 'emulators'; where = 'library'; }
+  if (where === 'emulators' || where === 'windows') { S.tab = where; where = 'library'; }
   else if (where === 'library' && S.page !== 'library') S.tab = 'all';
   S.page = where;
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === where));
@@ -93,6 +95,8 @@ function renderHome() {
   const games = recent();
   const hero = games[0];
   const emus = S.lib.apps.filter(a => a.kind === 'emulator');
+  const winGames = S.lib.games.filter(g => g.source === 'patchwork');
+  const showWin = !emus.length && winGames.length;
   const quick = S.lib.apps.filter(a => a.kind === 'quick').slice(0, 4);
   $('#homeGrid').innerHTML = `
     ${hero ? `<div class="hero">
@@ -108,8 +112,10 @@ function renderHome() {
       </div></div>` : `<div class="hero glass"><div class="info"><div class="kicker">WELCOME</div><h2>No games yet</h2><p>Install Steam games and they show up here.</p></div></div>`}
     <div class="rowhead"><h3>RECENT</h3><span class="more f" tabindex="0" data-nav="library">See all ${S.lib.games.length} →</span></div>
     <div class="games">${games.slice(1, 7).map(g => tile(g)).join('')}</div>
-    <div class="rowhead"><h3>EMULATORS</h3><span class="more f" tabindex="0" data-nav="emulators">Bring your own games →</span></div>
-    <div class="retros">${emus.slice(0, 4).map((e, i) => `<div class="retro f" tabindex="0" data-launch="${esc(e.id)}">${ART.retroArt(e.color[0], e.color[1], i)}${e.count != null ? `<span class="ct">${e.count} games</span>` : ''}<div class="nm">${esc(e.name)}</div></div>`).join('')}</div>
+    ${showWin ? `<div class="rowhead"><h3>WINDOWS GAMES</h3><span class="more f" tabindex="0" data-nav="windows">Played through Patchwork →</span></div>
+    <div class="retros">${winGames.slice(0, 4).map((g, i) => `<div class="retro f" tabindex="0" data-launch="${esc(g.id)}">${g.art && g.art.hero ? `<img src="${g.art.hero}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : ART.retroArt(...[['#1f8f8a', '#0b3b39'], ['#6a4bd8', '#2b1b6b'], ['#e0a020', '#7a3e00'], ['#5b6b80', '#1d2430']][i % 4], i)}<span class="ct">PATCHWORK</span><div class="nm">${esc(g.name)}</div></div>`).join('')}</div>`
+    : `<div class="rowhead"><h3>EMULATORS</h3><span class="more f" tabindex="0" data-nav="emulators">Bring your own games →</span></div>
+    <div class="retros">${emus.slice(0, 4).map((e, i) => `<div class="retro f" tabindex="0" data-launch="${esc(e.id)}">${ART.retroArt(e.color[0], e.color[1], i)}${e.count != null ? `<span class="ct">${e.count} games</span>` : ''}<div class="nm">${esc(e.name)}</div></div>`).join('')}</div>`}
     <div class="side">
       <div class="glass widget">
         <div class="wtitle">PERFORMANCE <span class="toggle f ${S.perf ? 'on' : ''}" tabindex="0" id="perfToggle"></span></div>
@@ -152,10 +158,13 @@ function wire(root) {
 // ---------- library ----------
 function renderLibrary() {
   const q = ($('#q').value || '').trim().toLowerCase();
-  const tabs = [['all', 'All'], ['steam', 'Steam'], ['apps', 'Apps'], ['emulators', 'Emulators']];
+  const hasWin = S.lib.games.some(g => g.source === 'patchwork' || g.source === 'windows');
+  const hasEmu = S.lib.apps.some(a => a.kind === 'emulator');
+  const tabs = [['all', 'All'], ['steam', 'Steam'], ...(hasWin ? [['windows', 'Windows']] : []), ['apps', 'Apps'], ...(hasEmu || !isMac() ? [['emulators', 'Emulators']] : [])];
   let items;
   if (S.tab === 'emulators') items = S.lib.apps.filter(a => a.kind === 'emulator').map(a => ({ ...a, source: 'emulator', note: 'Emulator' }));
   else if (S.tab === 'apps') items = S.lib.apps.filter(a => a.kind !== 'emulator').map(a => ({ ...a, source: 'app', note: 'App' }));
+  else if (S.tab === 'windows') items = recent().filter(g => g.source === 'patchwork' || g.source === 'windows');
   else items = recent().filter(g => S.tab === 'all' || g.source === S.tab);
   if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
   $('#library').innerHTML = `
@@ -183,14 +192,14 @@ async function renderSettings() {
         <div class="tn"><div>${t.name}${t.id === 'obsidian' ? ' · default' : ''}<small>${t.blurb}</small></div><span class="check"></span></div></div>`).join('')}</div>`;
   } else if (S.settingsTab === 'performance') {
     body = `<h2>PERFORMANCE</h2><p class="lead">Performance Mode pushes your CPU and GPU to full speed and pauses background stuff while you play.</p>
-      ${row('Performance Mode', 'Max clocks + game priority. Uses more power and runs warmer.', `<span class="toggle f ${S.perf ? 'on' : ''}" tabindex="0" data-act="perf"></span>`)}
-      ${row('In-game overlay', 'FPS, frame time and temperatures in the corner while you play (MangoHud).', `<span class="toggle f ${st.overlay ? 'on' : ''}" tabindex="0" data-set="overlay"></span>`)}`;
+      ${row('Performance Mode', isMac() ? 'Keeps your Mac awake and running at full speed while you play. (macOS Game Mode also turns on by itself in full-screen games.)' : 'Max clocks + game priority. Uses more power and runs warmer.', `<span class="toggle f ${S.perf ? 'on' : ''}" tabindex="0" data-act="perf"></span>`)}
+      ${isMac() ? '' : row('In-game overlay', 'FPS, frame time and temperatures in the corner while you play (MangoHud).', `<span class="toggle f ${st.overlay ? 'on' : ''}" tabindex="0" data-set="overlay"></span>`)}`;
   } else if (S.settingsTab === 'startup') {
-    body = `<h2>STARTUP</h2><p class="lead">What happens when the computer turns on.</p>
+    body = `<h2>STARTUP</h2><p class="lead">${isMac() ? 'What happens when Vellium Home opens.' : 'What happens when the computer turns on.'}</p>
       ${row('Startup video', 'Play the VM power-on video and jingle when Vellium starts.', `<span class="toggle f ${st.startupVideo ? 'on' : ''}" tabindex="0" data-set="startupVideo"></span>`)}
-      ${row('Start in', 'Which system the boot picker chooses when you don\'t press anything.', seg('bootDefault', [['vellium', 'Vellium'], ['windows', 'Windows'], ['last', 'Last used']]))}
+      ${isMac() ? '' : `${row('Start in', 'Which system the boot picker chooses when you don\'t press anything.', seg('bootDefault', [['vellium', 'Vellium'], ['windows', 'Windows'], ['last', 'Last used']]))}
       ${row('Boot picker wait', 'How long the picker waits before starting.', seg('bootTimeout', [[0, 'Skip'], [3, '3 s'], [5, '5 s'], [10, '10 s']]))}
-      ${row('Restart into Windows', 'Reboot straight into Windows once. Next restart shows the picker again.', `<span class="btn line f" tabindex="0" data-act="windows">Restart now</span>`)}`;
+      ${row('Restart into Windows', 'Reboot straight into Windows once. Next restart shows the picker again.', `<span class="btn line f" tabindex="0" data-act="windows">Restart now</span>`)}`}`;
   } else {
     const sys = await api.getSystem();
     body = `<h2>ABOUT</h2><p class="lead">Vellium OS</p>
@@ -233,8 +242,8 @@ async function pollStats() {
   const s = await api.getStats();
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   const bar = (id, p) => { const el = document.getElementById(id); if (el) el.style.width = Math.round(p) + '%'; };
-  set('cpuT', s.cpuTemp != null ? Math.round(s.cpuTemp) + '°C' : '--');
-  set('gpuT', s.gpuTemp != null ? Math.round(s.gpuTemp) + '°C' : '--');
+  set('cpuT', s.cpuTemp != null ? Math.round(s.cpuTemp) + '°C' : Math.round(s.cpu) + '%');
+  set('gpuT', s.gpuTemp != null ? Math.round(s.gpuTemp) + '°C' : s.gpu != null ? Math.round(s.gpu) + '%' : '--');
   set('cpuBig', Math.round(s.cpu)); set('gpuName', s.gpuName || '');
   set('mCpu', Math.round(s.cpu) + '%'); bar('bCpu', s.cpu);
   set('mGpu', s.gpu != null ? Math.round(s.gpu) + '%' : '--'); bar('bGpu', s.gpu || 0);
@@ -268,9 +277,9 @@ function tick() {
 // ---------- power ----------
 function openPower() {
   $('#pmenu').innerHTML = `<h2>POWER</h2>
-    ${pbtn('shutdown', 'power', 'Shut down', '')}${pbtn('restart', 'restart', 'Restart', 'Shows the boot picker')}
-    ${pbtn('windows', 'monitor', 'Restart into Windows', 'Goes straight to Windows, just this once')}${pbtn('sleep', 'moon', 'Sleep', '')}
-    ${pbtn('desktop', 'library', 'Desktop mode', 'Leave Home for a normal desktop. Open Vellium Home to come back.')}`;
+    ${pbtn('shutdown', 'power', 'Shut down', '')}${pbtn('restart', 'restart', 'Restart', isMac() ? '' : 'Shows the boot picker')}
+    ${isMac() ? '' : pbtn('windows', 'monitor', 'Restart into Windows', 'Goes straight to Windows, just this once')}${pbtn('sleep', 'moon', 'Sleep', '')}
+    ${isMac() ? pbtn('desktop', 'library', 'Quit to macOS', 'Close Vellium Home. Your games keep running.') : pbtn('desktop', 'library', 'Desktop mode', 'Leave Home for a normal desktop. Open Vellium Home to come back.')}`;
   $('#power').classList.add('show');
   $('#pmenu').querySelectorAll('[data-power]').forEach(el => el.onclick = () => doPower(el.dataset.power));
   focusFirst($('#pmenu'));

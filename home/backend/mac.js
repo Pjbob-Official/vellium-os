@@ -1,0 +1,195 @@
+// Vellium Home's macOS backend: Mac Steam games, Windows games through Patchwork, Mac apps,
+// system stats, and power actions. Same API as backend/linux.js.
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { spawn, execFile, execFileSync } = require('child_process');
+const linux = require('./linux'); // shared Steam manifest + art parsing
+
+const home = () => process.env.HOME || os.homedir();
+const exists = p => { try { fs.accessSync(p); return true; } catch (e) { return false; } };
+const read = p => { try { return fs.readFileSync(p, 'utf8'); } catch (e) { return null; } };
+const run = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 4000 }, (err, out) => res(err ? null : String(out))));
+const detach = (cmd, args) => { const p = spawn(cmd, args, { detached: true, stdio: 'ignore' }); p.on('error', () => {}); p.unref(); return p; };
+const appSupport = (...p) => path.join(home(), 'Library/Application Support', ...p);
+
+// ---------- Patchwork (Windows games on the Mac) ----------
+function patchworkApps() {
+  try {
+    const list = JSON.parse(read(appSupport('Patchwork/apps.json')) || '[]');
+    return (Array.isArray(list) ? list : []).filter(a => a && a.app && a.name);
+  } catch (e) { return []; }
+}
+const PATCHWORK_APP = ['/Applications/Patchwork.app', path.join(home(), 'Applications/Patchwork.app'), path.join(home(), 'patchwork/Patchwork.app')];
+
+// does this Steam install folder hold a native Mac game?
+function isMacNative(dir) {
+  if (!dir || !exists(dir)) return false;
+  const walk = (d, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return false; }
+    for (const e of entries) {
+      if (e.isDirectory() && e.name.endsWith('.app')) return true;
+      if (e.isDirectory() && depth > 0 && walk(path.join(d, e.name), depth - 1)) return true;
+    }
+    return false;
+  };
+  return walk(dir, 2);
+}
+
+// ---------- Mac apps ----------
+const plistCache = new Map();
+function plist(appPath) {
+  if (plistCache.has(appPath)) return plistCache.get(appPath);
+  let info = {};
+  try { info = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', path.join(appPath, 'Contents/Info.plist')], { timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).toString()); } catch (e) {}
+  plistCache.set(appPath, info);
+  return info;
+}
+// the app's own icon as a PNG (cached), shown on its game tile
+function appIcon(appPath) {
+  const info = plist(appPath);
+  let file = info.CFBundleIconFile || '';
+  if (!file) return null;
+  if (!file.endsWith('.icns')) file += '.icns';
+  const src = path.join(appPath, 'Contents/Resources', file);
+  if (!exists(src)) return null;
+  const out = path.join(home(), 'Library/Caches/Vellium/icons', path.basename(appPath, '.app') + '.png');
+  try {
+    if (!exists(out) || fs.statSync(out).mtimeMs < fs.statSync(src).mtimeMs) {
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      execFileSync('sips', ['-s', 'format', 'png', '-Z', '256', src, '--out', out], { timeout: 4000, stdio: 'ignore' });
+    }
+    return linux.fileUrl(out);
+  } catch (e) { return null; }
+}
+const QUICK = [[/^Steam$/i, 'Steam', ['#1b2838', '#2a475e']], [/^Discord$/i, 'Discord', ['#5865f2', '#404eed']],
+  [/^OBS$/i, 'OBS', ['#302e31', '#151416']], [/^(Google Chrome|Firefox|Arc|Brave Browser|Safari)$/i, 'Browser', ['#ff7139', '#a8329e']],
+  [/^Patchwork$/i, 'Patchwork', ['#1f8f8a', '#0b3b39']]];
+const EMU = /^(OpenEmu|RetroArch|Dolphin|PPSSPP|DuckStation|PCSX2|Ryujinx|melonDS|mGBA|Cemu|RPCS3|Azahar)$/i;
+const EMU_COLORS = [['#8bac0f', '#306230'], ['#6a4bd8', '#2b1b6b'], ['#e0a020', '#7a3e00'], ['#5b6b80', '#1d2430']];
+const GAME_NAMES = /^(Minecraft|Prism Launcher|Roblox|Geometry Dash|League of Legends|Among Us|Balatro|Hollow Knight|Celeste)$/i;
+function macApps(skip) {
+  const out = { games: [], apps: [] };
+  const seen = new Set();
+  for (const dir of ['/Applications', path.join(home(), 'Applications'), '/Applications/Games']) {
+    let list = [];
+    try { list = fs.readdirSync(dir).filter(f => f.endsWith('.app')); } catch (e) { continue; }
+    for (const f of list) {
+      const full = path.join(dir, f), name = f.replace(/\.app$/, '');
+      if (seen.has(name) || skip.has(full)) continue;
+      seen.add(name);
+      const q = QUICK.find(([re]) => re.test(name));
+      if (q) {
+        // the browser slot goes to whichever browser we see first (Chrome before Safari)
+        if (q[1] === 'Browser' && out.apps.some(a => a.name === 'Browser')) continue;
+        out.apps.push({ id: 'app:' + full, name: q[1], kind: 'quick', color: q[2] });
+        continue;
+      }
+      if (EMU.test(name)) { out.apps.push({ id: 'app:' + full, name, kind: 'emulator', color: EMU_COLORS[out.apps.filter(a => a.kind === 'emulator').length % 4] }); continue; }
+      const cat = plist(full).LSApplicationCategoryType || '';
+      if (/games/.test(cat) || GAME_NAMES.test(name)) out.games.push({ id: 'app:' + full, name, source: 'app', note: 'Mac app', lastPlayed: 0, art: null, icon: appIcon(full) });
+    }
+  }
+  return out;
+}
+
+// ---------- stats ----------
+let lastCpu = null;
+function cpuUsage() {
+  const t = os.cpus().reduce((a, c) => { const s = c.times; a.idle += s.idle; a.total += s.user + s.nice + s.sys + s.idle + s.irq; return a; }, { idle: 0, total: 0 });
+  let pct = 0;
+  if (lastCpu) pct = 100 * (1 - (t.idle - lastCpu.idle) / Math.max(1, t.total - lastCpu.total));
+  lastCpu = t;
+  return Math.max(0, Math.min(100, pct));
+}
+async function gpuUtil() {
+  const o = await run('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator']);
+  const m = o && o.match(/"Device Utilization %"=(\d+)/);
+  return m ? +m[1] : null;
+}
+async function memory() {
+  const o = await run('vm_stat', []);
+  const total = os.totalmem();
+  if (!o) return { total, used: total - os.freemem() };
+  const page = +((o.match(/page size of (\d+)/) || [])[1] || 16384);
+  const n = k => +((o.match(new RegExp(k + ':\\s+(\\d+)')) || [])[1] || 0);
+  return { total, used: (n('Pages active') + n('Pages wired down') + n('Pages occupied by compressor')) * page };
+}
+let chipName = null;
+function chip() {
+  if (chipName == null) { try { chipName = execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string']).toString().trim(); } catch (e) { chipName = 'Mac'; } }
+  return chipName;
+}
+
+// Performance Mode on a Mac: no sleep / no idle throttling while it's on (macOS Game Mode
+// already switches on by itself for full-screen games).
+let caffeinate = null;
+
+const settingsFile = () => appSupport('Vellium/settings.json');
+
+module.exports = {
+  async getSystem() {
+    const pkg = JSON.parse(read(path.join(__dirname, '..', 'package.json')) || '{}');
+    return { platform: 'mac', user: os.userInfo().username, hostname: os.hostname().replace(/\.local$/, ''), version: (pkg.version || '0.0.0') + ' for Mac' };
+  },
+  async getLibrary() {
+    const pw = patchworkApps();
+    const pwBySteam = new Map(pw.filter(a => a.steamAppId).map(a => [String(a.steamAppId), a]));
+    const pwPaths = new Set(pw.map(a => a.app));
+    const games = [];
+    for (const g of linux.steamGames([appSupport('Steam')])) {
+      const appid = g.id.slice(6);
+      const viaPw = pwBySteam.get(appid);
+      if (viaPw) games.push({ ...g, id: 'pw:' + viaPw.app, source: 'patchwork', note: 'Windows · Patchwork', icon: appIcon(viaPw.app) });
+      else if (isMacNative(g.installDir)) games.push({ ...g, note: 'Steam' });
+      else games.push({ ...g, id: 'needspw:' + appid, source: 'windows', note: 'Windows only · add it in Patchwork' });
+    }
+    for (const a of pw) if (!a.steamAppId) games.push({ id: 'pw:' + a.app, name: a.name, source: 'patchwork', note: 'Windows · Patchwork', lastPlayed: 0, art: null, icon: appIcon(a.app) });
+    const mac = macApps(pwPaths);
+    const names = new Set(games.map(g => g.name.toLowerCase()));
+    for (const g of mac.games) if (!names.has(g.name.toLowerCase())) games.push(g);
+    for (const g of games) delete g.installDir;
+    return { games, apps: mac.apps };
+  },
+  async launch(item) {
+    const id = item.id || '';
+    if (id === 'steam:store') { detach('open', ['steam://store']); return { ok: true }; }
+    if (id.startsWith('steam:')) { detach('open', ['steam://rungameid/' + id.slice(6)]); return { ok: true }; }
+    if (id.startsWith('pw:') || id.startsWith('app:')) { detach('open', ['-a', id.slice(id.indexOf(':') + 1)]); return { ok: true }; }
+    if (id.startsWith('needspw:')) {
+      const p = PATCHWORK_APP.find(exists);
+      if (p) detach('open', ['-a', p]);
+      return { ok: true, msg: `${item.name} is a Windows game. Add it in Patchwork to play it here.` };
+    }
+    return { ok: false, msg: `Don't know how to start ${item.name}` };
+  },
+  async getStats() {
+    let disk = null;
+    try { const s = fs.statfsSync('/'); disk = { total: s.blocks * s.bsize, used: (s.blocks - s.bavail) * s.bsize }; } catch (e) {}
+    return { cpu: cpuUsage(), gpu: await gpuUtil(), cpuTemp: null, gpuTemp: null, ram: await memory(), disk,
+      uptime: os.uptime(), gpuName: chip(), cpuName: chip() };
+  },
+  async getPerf() { return !!caffeinate; },
+  async setPerf(on) {
+    if (on && !caffeinate) { caffeinate = spawn('caffeinate', ['-dis'], { stdio: 'ignore' }); caffeinate.on('exit', () => { caffeinate = null; }); }
+    if (!on && caffeinate) { caffeinate.kill(); caffeinate = null; }
+    return !!caffeinate;
+  },
+  async getSettings() { try { return JSON.parse(read(settingsFile())) || {}; } catch (e) { return {}; } },
+  async saveSettings(s) {
+    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+    fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2));
+    return true;
+  },
+  async power(action) {
+    if (action === 'desktop') return { ok: true, quit: true };
+    // System Events asks apps to save first, like the Apple menu does
+    if (action === 'shutdown') detach('osascript', ['-e', 'tell application "System Events" to shut down']);
+    else if (action === 'restart') detach('osascript', ['-e', 'tell application "System Events" to restart']);
+    else if (action === 'sleep') detach('pmset', ['sleepnow']);
+    else return { ok: false, msg: 'Not available on Mac' };
+    return { ok: true };
+  },
+  stop() { if (caffeinate) caffeinate.kill(); },
+};

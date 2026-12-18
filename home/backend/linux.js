@@ -40,7 +40,7 @@ function steamRoots() {
     .filter(p => exists(path.join(p, 'steamapps')))
     .filter((p, i, a) => a.findIndex(q => fs.realpathSync(q) === fs.realpathSync(p)) === i);
 }
-const NOT_GAMES = /^(Proton|Steam Linux Runtime|Steamworks Common|SteamVR|Steam Audio|Steam Controller Configs)/i;
+const NOT_GAMES = /^(Proton|Steam Linux Runtime|Steamworks Common|SteamVR|Steam Audio|Steam Controller Configs|VTube Studio|Wallpaper Engine|Soundpad|Blender)/i;
 function findArt(root, appid, file) {
   const cache = path.join(root, 'appcache/librarycache');
   const flat = path.join(cache, `${appid}_${file}`);
@@ -57,9 +57,9 @@ function findArt(root, appid, file) {
   try { return walk(dir); } catch (e) { return null; }
 }
 const fileUrl = p => p ? 'file://' + p.split('/').map(encodeURIComponent).join('/') : null;
-function steamGames() {
+function steamGames(roots = steamRoots()) {
   const games = new Map();
-  for (const root of steamRoots()) {
+  for (const root of roots) {
     const lf = parseVdf(read(path.join(root, 'steamapps/libraryfolders.vdf')) || '');
     const libs = new Set([path.join(root, 'steamapps')]);
     for (const v of Object.values(lf.libraryfolders || {})) if (v && v.path) libs.add(path.join(v.path, 'steamapps'));
@@ -72,6 +72,7 @@ function steamGames() {
         games.set(st.appid, {
           id: 'steam:' + st.appid, name: st.name, source: 'steam',
           lastPlayed: +st.lastplayed || 0,
+          installDir: st.installdir ? path.join(lib, 'common', st.installdir) : null,
           art: { portrait: fileUrl(findArt(root, st.appid, 'library_600x900.jpg')), hero: fileUrl(findArt(root, st.appid, 'library_hero.jpg')) },
         });
       }
@@ -182,7 +183,7 @@ const settingsFile = () => path.join(home(), '.config/vellium/settings.json');
 
 // ---------- API ----------
 module.exports = {
-  parseVdf, parseDesktop,
+  parseVdf, parseDesktop, steamGames, fileUrl,
   async getSystem() {
     const pkg = JSON.parse(read(path.join(__dirname, '..', 'package.json')) || '{}');
     return { user: os.userInfo().username, hostname: os.hostname(), version: pkg.version || '0.0.0' };

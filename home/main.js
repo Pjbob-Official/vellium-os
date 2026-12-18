@@ -1,7 +1,7 @@
 // Vellium Home (Electron main): one fullscreen window that is the whole session's shell.
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const backend = require('./backend/linux');
+const backend = require(process.platform === 'darwin' ? './backend/mac' : './backend/linux');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // startup video + jingle
 app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
@@ -16,7 +16,8 @@ ipcMain.handle('vellium', async (_e, method, args) => {
 
 app.whenReady().then(() => {
   const win = new BrowserWindow({
-    fullscreen: true, kiosk: !process.env.VELLIUM_WINDOWED, backgroundColor: '#000000', show: false, autoHideMenuBar: true,
+    // on a Mac, plain full screen (kiosk would block Cmd-Tab and trap you in Home)
+    fullscreen: !process.env.VELLIUM_WINDOWED, kiosk: process.platform !== 'darwin' && !process.env.VELLIUM_WINDOWED, backgroundColor: '#000000', show: false, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false },
   });
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
@@ -25,3 +26,4 @@ app.whenReady().then(() => {
   win.on('focus', () => win.webContents.send('vellium:focus'));
 });
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => backend.stop && backend.stop());
