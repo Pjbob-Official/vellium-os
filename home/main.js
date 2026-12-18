@@ -113,7 +113,7 @@ async function applyDesktopMode() {
 }
 
 // ---------- Vellium Dock (Mac desktop mode) ----------
-let dock = null, dockSide = null, dockHideAt = 0;
+let dock = null, dockSide = null, dockHideAt = 0, dockEntered = false;
 const DOCK_W = 96, DOCK_HOLD_MS = 10000;
 function dockBounds(d, side) {
   const h = Math.min(Math.round(d.bounds.height * 0.72), 780);
@@ -134,6 +134,7 @@ function showDock(d, side) {
   if (!dock) makeDock();
   dock.setBounds(dockBounds(d, side));
   dockSide = side;
+  dockEntered = false;
   dockHideAt = Date.now() + DOCK_HOLD_MS;
   const go = () => { dock.showInactive(); dock.webContents.send('vellium:dock', { side, show: true }); };
   if (dock.webContents.isLoading()) dock.webContents.once('did-finish-load', go); else go();
@@ -144,8 +145,8 @@ function hideDock() {
   dock.webContents.send('vellium:dock', { show: false });
   setTimeout(() => { if (dock && !dockSide) dock.hide(); }, 220);
 }
-// watch the mouse: middle part of the left/right edge opens the Dock; it hides 10 s after
-// the mouse leaves it
+// watch the mouse: middle part of the left/right edge opens the Dock. Once the mouse has been on
+// the Dock, it hides the moment the mouse leaves; if the mouse never goes onto it, after 10 s.
 function watchEdges() {
   setInterval(() => {
     if (!desktopMode()) { if (dockSide) hideDock(); return; }
@@ -159,8 +160,11 @@ function watchEdges() {
     }
     if (dockSide && dock) {
       const db = dock.getBounds();
-      if (p.x >= db.x - 12 && p.x <= db.x + db.width + 12 && p.y >= db.y && p.y <= db.y + db.height) dockHideAt = Date.now() + DOCK_HOLD_MS;
-      if (Date.now() > dockHideAt) hideDock();
+      const over = p.x >= db.x - 12 && p.x <= db.x + db.width + 12 && p.y >= db.y && p.y <= db.y + db.height;
+      const atEdge = side && midY;
+      if (over) { dockEntered = true; dockHideAt = Date.now() + DOCK_HOLD_MS; }
+      if (dockEntered && !over && !atEdge) hideDock();
+      else if (Date.now() > dockHideAt) hideDock();
     }
   }, 120);
 }

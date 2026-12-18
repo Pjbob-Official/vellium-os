@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Vellium Obsidian",
+  "version": "1.0.0",
+  "description": "Pure black glass and white chrome, from Vellium OS.",
+  "icons": { "128": "images/icon128.png" },
+  "theme": {
+    "images": {
+      "theme_ntp_background": "images/ntp.jpg"
+    },
+    "colors": {
+      "frame": [5, 5, 6],
+      "frame_inactive": [10, 10, 11],
+      "frame_incognito": [5, 5, 6],
+      "toolbar": [22, 22, 24],
+      "tab_text": [242, 243, 245],
+      "tab_background_text": [141, 143, 148],
+      "tab_background_text_inactive": [110, 112, 117],
+      "bookmark_text": [205, 207, 211],
+      "toolbar_text": [242, 243, 245],
+      "toolbar_button_icon": [222, 224, 228],
+      "omnibox_background": [10, 10, 11],
+      "omnibox_text": [242, 243, 245],
+      "ntp_background": [0, 0, 0],
+      "ntp_text": [242, 243, 245],
+      "ntp_link": [200, 205, 212],
+      "ntp_header": [22, 22, 24],
+      "button_background": [22, 22, 24]
+    },
+    "tints": {
+      "buttons": [-1, -1, 0.92]
+    },
+    "properties": {
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}

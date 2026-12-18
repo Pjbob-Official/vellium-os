@@ -248,6 +248,8 @@ function settings_() {
     $('#body').innerHTML = `<div class="pad">
       <div class="h">THEME</div>
       <div class="themes">${THEMES.map(t => `<div class="th ${settings.theme === t.id ? 'on' : ''}" data-th="${t.id}" style="background:${t.wall}"><span>${t.name.split(' ')[0]}</span><i style="background:${t.accent};box-shadow:0 0 8px ${t.accent}"></i></div>`).join('')}</div>
+      <div class="row"><div class="st"><b>App icons</b><small>Colour, or silver to match the chrome look</small></div>
+        <button class="tab ${settings.iconStyle !== 'silver' ? 'on' : ''}" data-icons="color">Colour</button><button class="tab ${settings.iconStyle === 'silver' ? 'on' : ''}" data-icons="silver">Silver</button></div>
       <div class="h">OVERLAY</div>
       <div class="row"><div class="st"><b>Open the overlay</b><small>Click, then press the keys you want</small></div><button class="keycap" id="key">${keyLabel(settings.overlayKey)}</button></div>
       ${isMac() ? `<div class="h">VELLIUM ON THIS MAC</div>
@@ -255,6 +257,7 @@ function settings_() {
       <div class="row"><div class="st"><b>Startup video</b><small>Play the VM video + jingle when Vellium starts</small></div><button class="toggle ${settings.startupVideo !== false ? 'on' : ''}" id="sv"></button></div>
     </div>`;
     $('#body').querySelectorAll('[data-th]').forEach(el => el.onclick = () => api.saveSettings({ theme: el.dataset.th }));
+    $('#body').querySelectorAll('[data-icons]').forEach(el => el.onclick = () => api.saveSettings({ iconStyle: el.dataset.icons }));
     const os = $('#os'); if (os) os.onclick = () => api.saveSettings({ osMode: !settings.osMode });
     $('#sv').onclick = () => api.saveSettings({ startupVideo: settings.startupVideo === false });
     $('#key').onclick = recordKey;
@@ -298,8 +301,9 @@ function power_() {
   settings = await api.getSettings();
   sys = await api.getSystem();
   applyTheme(settings.theme);
+  document.body.classList.toggle('silver', settings.iconStyle === 'silver');
   onState(await ov.state());
   ov.onState(onState);
   const rerender = { performance: performance_, launch: launch_, music: music_, browser: browser_, settings: settings_, power: power_ }[TYPE]();
-  api.onSettings(s => { settings = s; applyTheme(s.theme); if (TYPE === 'settings' && typeof rerender === 'function') rerender(); });
+  api.onSettings(s => { settings = s; applyTheme(s.theme); document.body.classList.toggle('silver', s.iconStyle === 'silver'); if (TYPE === 'settings' && typeof rerender === 'function') rerender(); });
 })();

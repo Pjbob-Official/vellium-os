@@ -4,7 +4,7 @@ const api = window.vellium;
 const DESKTOP = new URLSearchParams(location.search).get('desktop') === '1'; // Mac desktop mode: the Vellium Dock replaces the side menu
 const $ = s => document.querySelector(s);
 const S = { page: 'home', tab: 'all', settingsTab: 'appearance', lib: { games: [], apps: [] }, settings: {}, perf: false, cpuHist: [] };
-const DEFAULTS = { theme: 'obsidian', startupVideo: true, bootDefault: 'vellium', bootTimeout: 5, overlay: true };
+const DEFAULTS = { theme: 'obsidian', iconStyle: 'color', startupVideo: true, bootDefault: 'vellium', bootTimeout: 5, overlay: true };
 
 const ICON = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -214,6 +214,7 @@ async function renderSettings() {
   let body = '';
   if (S.settingsTab === 'appearance') {
     body = `<h2>APPEARANCE</h2><p class="lead">Pick a theme. It also recolours the boot, shutdown and update screens.</p>
+      ${row('App icons', 'Icons in the Vellium Dock and Launch: in colour, or silver to match the chrome look.', seg('iconStyle', [['color', 'Colour'], ['silver', 'Silver']]))}
       <div class="themes">${THEMES.map(t => `<div class="tcard f ${st.theme === t.id ? 'on' : ''}" tabindex="0" data-theme="${t.id}">
         <div class="sw" style="background:${t.wall}"><canvas width="300" height="180" data-em="${t.accentKey}"></canvas></div>
         <div class="tn"><div>${t.name}${t.id === 'obsidian' ? ' · default' : ''}<small>${t.blurb}</small></div><span class="check"></span></div></div>`).join('')}</div>`;

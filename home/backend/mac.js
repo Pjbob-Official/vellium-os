@@ -134,6 +134,9 @@ const osa = script => run('osascript', ['-e', script]);
 
 // ---------- hide the macOS Dock + menu bar while Vellium runs (backed up, restored on quit) ----------
 const BACKUP = () => appSupport('Vellium/macos-dock-backup.json');
+// tell running apps the accent/highlight colour changed (what System Settings does), no permissions needed
+const COLORS_JXA = "ObjC.import('Foundation'); const c = $.NSDistributedNotificationCenter.defaultCenter; ['AppleColorPreferencesChangedNotification','AppleAquaColorVariantChanged'].forEach(n => c.postNotificationNameObjectUserInfoDeliverImmediately(n, $(), $(), true));";
+const colorsChanged = () => run('osascript', ['-l', 'JavaScript', '-e', COLORS_JXA]);
 const sysEvents = what => `tell application "System Events" to tell dock preferences to ${what}`;
 async function hideMacChrome() {
   if (!exists(BACKUP())) {
@@ -145,6 +148,17 @@ async function hideMacChrome() {
     await run('defaults', ['export', 'com.apple.dock', appSupport('Vellium/com.apple.dock.backup.plist')]);
     fs.writeFileSync(BACKUP(), JSON.stringify({ autohide, delay: delayRaw ? delayRaw.trim() : null, menu, saved: new Date().toISOString() }, null, 2));
   }
+  // accent + highlight colour: remember the originals (null = macOS default), then Graphite
+  const b = JSON.parse(read(BACKUP()) || '{}');
+  if (!('accent' in b)) {
+    const acc = await run('defaults', ['read', '-g', 'AppleAccentColor']);
+    const hi = await run('defaults', ['read', '-g', 'AppleHighlightColor']);
+    b.accent = acc ? acc.trim() : null; b.highlight = hi ? hi.trim() : null;
+    fs.writeFileSync(BACKUP(), JSON.stringify(b, null, 2));
+  }
+  await run('defaults', ['write', '-g', 'AppleAccentColor', '-int', '-1']);
+  await run('defaults', ['write', '-g', 'AppleHighlightColor', '-string', '0.847059 0.847059 0.862745 Graphite']);
+  colorsChanged();
   await run('defaults', ['write', 'com.apple.dock', 'autohide-delay', '-float', '1000']);
   await osa(sysEvents('set autohide to true'));
   await run('killall', ['Dock']);
@@ -160,6 +174,11 @@ function restoreMacChrome() {
   else sh('defaults', ['write', 'com.apple.dock', 'autohide-delay', '-float', b.delay]);
   sh('osascript', ['-e', sysEvents(`set autohide to ${b.autohide}`)]);
   sh('killall', ['Dock']);
+  if ('accent' in b) {
+    if (b.accent == null) sh('defaults', ['delete', '-g', 'AppleAccentColor']); else sh('defaults', ['write', '-g', 'AppleAccentColor', '-int', b.accent]);
+    if (b.highlight == null) sh('defaults', ['delete', '-g', 'AppleHighlightColor']); else sh('defaults', ['write', '-g', 'AppleHighlightColor', '-string', b.highlight]);
+    try { execFileSync('osascript', ['-l', 'JavaScript', '-e', COLORS_JXA], { timeout: 5000, stdio: 'ignore' }); } catch (e) {}
+  }
   try { fs.unlinkSync(BACKUP()); } catch (e) {}
 }
 
