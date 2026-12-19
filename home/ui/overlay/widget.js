@@ -150,7 +150,7 @@ async function music_() {
   function main() {
     const yt = view.kind === 'youtube';
     $('#mmain').style.display = yt ? 'none' : '';
-    $('#ytpane').style.display = yt || (cur() && cur().yt) ? 'flex' : 'none';
+    $('#ytpane').style.display = yt || (cur() && cur().yt) || (ytSpare && ytSpare.preloadId) ? 'flex' : 'none';
     if (yt) { ytPane(); return; }
     const options = `<option value="all">All songs</option>${lists.map(l => `<option value="list:${l.id}">${esc(l.name)}</option>`).join('')}<option value="spotify">Spotify</option><option value="youtube">YouTube</option>`;
     const sel = view.kind === 'list' ? 'list:' + view.id : view.kind;
@@ -174,6 +174,7 @@ async function music_() {
         };
       }
       list();
+      if (l && idx < 0) { const first = viewSongs()[0]; if (first && first.yt) setTimeout(() => preloadNext(first), 300); }
     }
     const ms = $('#msel'); ms.value = sel;
     ms.onchange = () => { const v = ms.value; go(v.startsWith('list:') ? { kind: 'list', id: v.slice(5) } : { kind: v }); };
@@ -298,15 +299,21 @@ async function music_() {
   // Preload: the next YouTube song in the queue loads in the hidden spare player, muted and held
   // paused near the start, so when it's its turn the players swap and it starts instantly.
   let preloadTimer = null;
-  function preloadNext() {
+  function preloadNext(song) {
+    let next = song;
+    if (!next) {
+      if (shuffle || idx < 0 || !queue.length) return;
+      next = queue[(idx + 1) % queue.length];
+      if (!next || next === cur()) return;
+    }
+    if (!next || !next.yt || (cur() && cur().yt === next.yt)) return;
+    ytPane();
     clearInterval(preloadTimer);
-    if (!ytSpare || shuffle || idx < 0 || !queue.length) return;
-    const next = queue[(idx + 1) % queue.length];
-    if (!next || !next.yt || next === cur()) return;
     if (ytSpare.preloadId === next.yt) return;
     ytSpare.preloadId = next.yt;
     ytSpare.preloadReady = false;
     ytSpare.loadURL(`https://www.youtube.com/watch?v=${next.yt}`);
+    parkYt();
     let tries = 0;
     preloadTimer = setInterval(async () => {
       if (++tries > 60) return clearInterval(preloadTimer);
@@ -366,7 +373,9 @@ async function music_() {
   function parkYt() {
     const pane = $('#ytpane'); if (!pane) return;
     const showing = view.kind === 'youtube';
-    pane.classList.toggle('parked', !showing && !!(cur() && cur().yt));
+    const needed = !!(cur() && cur().yt) || !!(ytSpare && ytSpare.preloadId);
+    pane.style.display = showing || needed ? 'flex' : 'none';
+    pane.classList.toggle('parked', !showing && needed);
   }
   const cur = () => queue[idx];
   const isPaused = () => (cur() && cur().yt ? !yt.playing : audio.paused);
