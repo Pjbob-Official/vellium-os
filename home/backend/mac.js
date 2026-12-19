@@ -237,17 +237,42 @@ async function runningApps() {
   const asns = list.match(/ASN:[0-9a-fx-]+/gi) || [];
   const out = [];
   for (const asn of asns.slice(0, 24)) {
-    const info = (await run('lsappinfo', ['info', '-only', 'name', '-only', 'bundlepath', asn])) || '';
+    const info = (await run('lsappinfo', ['info', '-only', 'name', '-only', 'bundlepath', '-only', 'pid', asn])) || '';
     const name = (info.match(/"LSDisplayName"="([^"]*)"/) || info.match(/^"([^"]+)"/m) || [])[1];
     const bundle = (info.match(/"LSBundlePath"="([^"]*)"/) || info.match(/bundle path="([^"]*)"/) || [])[1];
     if (!bundle || /Vellium Home\.app/.test(bundle)) continue;
-    out.push({ id: 'app:' + bundle, name: name || path.basename(bundle, '.app'), icon: appIcon(bundle) });
+    const pid = +((info.match(/"pid"\s*=\s*(\d+)/i) || info.match(/pid\s*=\s*(\d+)/i) || [])[1] || 0);
+    out.push({ id: 'app:' + bundle, name: name || path.basename(bundle, '.app'), icon: appIcon(bundle), pid });
   }
   return out;
 }
 
+// Jump to an open app: bring it to the front (macOS switches to its Space/monitor), then put the
+// mouse in the middle of its window so you're right there. Window positions come from
+// CGWindowListCopyWindowInfo (no permissions needed); the mouse move is CGWarpMouseCursorPosition.
+const FIND_WINDOW = pid => `ObjC.import('CoreGraphics');
+  const arr = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0))) || [];
+  const w = arr.find(x => x.kCGWindowOwnerPID == ${pid} && x.kCGWindowLayer == 0 && x.kCGWindowBounds.Width > 80 && x.kCGWindowBounds.Height > 60);
+  w ? JSON.stringify(w.kCGWindowBounds) : ''`;
+async function focusApp(item) {
+  const bundle = String(item.id || '').replace(/^app:/, '');
+  await run('open', ['-a', bundle]); // also un-minimizes / reopens a window if it has none showing
+  if (!item.pid) return { ok: true };
+  for (let i = 0; i < 8; i++) { // its windows appear once macOS has switched Space
+    await new Promise(r => setTimeout(r, 150));
+    const b = JSON.parse((await run('osascript', ['-l', 'JavaScript', '-e', FIND_WINDOW(+item.pid)])) || 'null');
+    if (b) {
+      const x = Math.round(b.X + b.Width / 2), y = Math.round(b.Y + Math.min(b.Height / 2, 120));
+      await run('osascript', ['-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); $.CGWarpMouseCursorPosition({ x: ${x}, y: ${y} }); $.CGAssociateMouseAndMouseCursorPosition(true); ''`]);
+      return { ok: true };
+    }
+  }
+  return { ok: true };
+}
+
 module.exports = {
   hideMacChrome, restoreMacChrome,
+  focusApp,
   getAllApps: (all) => allApps(!!all),
   async getRunning() { return runningApps(); },
   async getSystem() {

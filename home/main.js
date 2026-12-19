@@ -278,14 +278,14 @@ function registerOverlayKey() {
 }
 
 // ---------- IPC ----------
-const API = ['getSystem', 'getLibrary', 'getMade', 'getAllApps', 'files', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'ytSearch', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
+const API = ['getSystem', 'getLibrary', 'getMade', 'getAllApps', 'files', 'getMusic', 'getPlaylists', 'savePlaylists', 'getRunning', 'focusApp', 'ytSearch', 'spotify', 'launch', 'getStats', 'getPerf', 'setPerf', 'power'];
 ipcMain.handle('vellium', async (_e, method, args) => {
   if (method === 'getSettings') return settings;
   if (method === 'saveSettings') { mergeSettings(args[0] || {}); return true; }
   if (!API.includes(method) || !backend[method]) throw new Error('unknown method ' + method);
   const r = await backend[method](...(args || []));
   if (r && r.quit) setTimeout(() => app.quit(), 150);
-  if (method === 'launch' && r && r.ok && !String((args[0] || {}).id).startsWith('web:')) { closeOverlay(); stepAside(); }
+  if ((method === 'launch' || method === 'focusApp') && r && r.ok && !String((args[0] || {}).id).startsWith('web:')) { closeOverlay(); stepAside(); }
   return r;
 });
 ipcMain.handle('overlay', async (e, cmd, arg, val) => {

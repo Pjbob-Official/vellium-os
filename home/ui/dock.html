@@ -66,7 +66,7 @@ async function render() {
   dock.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { BTNS.find(x => x[0] === b.dataset.b)[3](); ov.hideDock(); });
   dock.querySelectorAll('[data-app]').forEach(b => b.onclick = () => {
     const a = running.find(x => x.id === b.dataset.app);
-    api.launch({ id: a.id, name: a.name });
+    (api.focusApp || api.launch)({ id: a.id, name: a.name, pid: a.pid });
     ov.hideDock();
   });
 }
