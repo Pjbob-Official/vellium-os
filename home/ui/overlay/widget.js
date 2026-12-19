@@ -287,6 +287,8 @@ async function music_() {
     }
   }
   const pauseYtWeb = () => { if (ytWeb) try { ytWeb.executeJavaScript("document.querySelectorAll('video').forEach(v => v.pause())"); } catch (e) {} };
+  // the main process calls this when something in another Vellium window starts playing
+  window.__velliumPause = () => { audio.pause(); pauseYtWeb(); yt.playing = false; playBtn(); };
 
   async function spotifyView() {
     const st = await api.spotify('status');
@@ -307,15 +309,31 @@ async function music_() {
   const yt = { playing: false, t: 0, d: 0, id: null, endedFor: null };
   const YT_VIDEO = "(document.querySelector('video.html5-main-video') || document.querySelector('video'))";
   const ytJs = code => { if (!ytWeb) return Promise.resolve(null); try { return ytWeb.executeJavaScript(code).catch(() => null); } catch (e) { return Promise.resolve(null); } };
+  // Only one thing plays at a time inside Music. Every 0.7 s look at the YouTube page:
+  //  - our YouTube song: keep the bottom bar in sync, go to the next song when it ends
+  //  - you started a video yourself on the YouTube tab: that wins, your song pauses
+  //  - anything else (YouTube autoplaying the next video, a leftover video): pause it
   setInterval(async () => {
-    if (!cur() || !cur().yt || !ytWeb) return;
+    if (!ytWeb) return;
     const v = await ytJs(`(() => { const v = ${YT_VIDEO}; return v ? { t: v.currentTime, d: v.duration, p: v.paused, e: v.ended, ad: !!document.querySelector('.ad-showing') } : null; })()`);
-    if (!v || !cur() || !cur().yt) return;
-    const onSong = ytVideoId(ytWeb.getURL()) === cur().yt;
-    if (!onSong) return;
-    yt.playing = !v.p; yt.t = v.ad ? 0 : v.t; yt.d = v.ad ? 0 : (isFinite(v.d) ? v.d : 0);
-    playBtn(); progress();
-    if (v.e && yt.endedFor !== cur().yt) { yt.endedFor = cur().yt; step(1); }
+    if (!v) return;
+    let id = null; try { id = ytVideoId(ytWeb.getURL()); } catch (e) {}
+    const ours = cur() && cur().yt && id === cur().yt;
+    if (ours) {
+      yt.playing = !v.p; yt.t = v.ad ? 0 : v.t; yt.d = v.ad ? 0 : (isFinite(v.d) ? v.d : 0);
+      playBtn(); progress();
+      if (v.e && yt.endedFor !== cur().yt) { yt.endedFor = cur().yt; step(1); }
+      return;
+    }
+    if (v.p) return;
+    if (Date.now() - (yt.startedAt || 0) < 4000) return pauseYtWeb(); // our song is still loading: whatever plays now is leftover
+    if (view.kind === 'youtube') {
+      // you picked this video on the YouTube tab: it wins, Vellium's queue steps out of the way
+      if (!audio.paused) audio.pause();
+      if (cur()) { queue = []; idx = -1; bar(); highlight(); }
+      return;
+    }
+    pauseYtWeb();
   }, 700);
   function parkYt() {
     const pane = $('#ytpane'); if (!pane) return;
@@ -330,7 +348,7 @@ async function music_() {
     if (s.yt) {
       audio.pause();
       ytPane();
-      yt.t = 0; yt.d = 0; yt.id = s.yt; yt.endedFor = null;
+      yt.t = 0; yt.d = 0; yt.id = s.yt; yt.endedFor = null; yt.startedAt = Date.now();
       ytWeb.loadURL(`https://www.youtube.com/watch?v=${s.yt}`);
     } else {
       pauseYtWeb();

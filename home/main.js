@@ -308,6 +308,25 @@ ipcMain.handle('overlay', async (e, cmd, arg, val) => {
   return overlayState();
 });
 
+// Only one thing plays at a time across Vellium: when a window or webview starts playing,
+// pause every other one that's playing (a window's own webviews are left to that window).
+const playing = new Set();
+function pauseOthers(src) {
+  const { webContents } = require('electron');
+  for (const id of [...playing]) {
+    if (id === src.id) continue;
+    const o = webContents.fromId(id);
+    if (!o || o.isDestroyed()) { playing.delete(id); continue; }
+    if (o.hostWebContents === src || src.hostWebContents === o) continue;
+    o.executeJavaScript("window.__velliumPause ? window.__velliumPause() : document.querySelectorAll('video, audio').forEach(m => m.pause())").catch(() => {});
+  }
+}
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('media-started-playing', () => { playing.add(wc.id); pauseOthers(wc); });
+  wc.on('media-paused', () => playing.delete(wc.id));
+  wc.on('destroyed', () => playing.delete(wc.id));
+});
+
 // browser widget: links that open a new window become a new tab in the same browser
 app.on('web-contents-created', (_e, wc) => {
   // every webview gets the ad-blocking preload (stealth + YouTube ad skipping)
