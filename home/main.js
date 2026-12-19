@@ -318,7 +318,9 @@ function pauseOthers(src) {
     const o = webContents.fromId(id);
     if (!o || o.isDestroyed()) { playing.delete(id); continue; }
     // a window and its own webviews (e.g. Music's player + its preload player) sort themselves out
-    if (o.hostWebContents === src || src.hostWebContents === o || (o.hostWebContents && o.hostWebContents === src.hostWebContents)) continue;
+    // (compare ids: Electron hands out a new wrapper object each time, so === never matches)
+    const oh = o.hostWebContents && o.hostWebContents.id, sh = src.hostWebContents && src.hostWebContents.id;
+    if (oh === src.id || sh === o.id || (oh && oh === sh)) continue;
     o.executeJavaScript("window.__velliumPause ? window.__velliumPause() : document.querySelectorAll('video, audio').forEach(m => m.pause())").catch(() => {});
   }
 }

@@ -1,0 +1,17 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9223', defaultViewport: null });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const music = (await b.pages()).find(p => p.url().includes('type=music'));
+music.on('console', m => console.log('console:', m.type(), m.text().slice(0, 200)));
+music.on('pageerror', e => console.log('pageerror:', e.message.slice(0, 300)));
+await music.evaluate(() => { document.querySelector('.mi[data-v="all"]').click(); });
+await sleep(500);
+await music.evaluate(() => { document.querySelector('.mi[data-v="list"]').click(); });
+await sleep(1500);
+const info = await music.evaluate(() => ({ rows: [...document.querySelectorAll('#mlist .srow')].map(r => r.dataset.url.slice(0, 40)), pane: getComputedStyle(document.querySelector('#ytpane')).display, wvs: document.querySelectorAll('webview').length }));
+console.log(JSON.stringify(info));
+await music.evaluate(() => document.querySelector('#pplay').click());
+await sleep(5000);
+console.log(JSON.stringify(await music.evaluate(() => ({ pane: getComputedStyle(document.querySelector('#ytpane')).display, parked: document.querySelector('#ytpane').className, wvs: [...document.querySelectorAll('webview')].map(w => w.getAttribute('src') + ' spare=' + w.classList.contains('spare') + ' ready=' + !!w.__ready) }))));
+await music.evaluate(() => document.querySelector('#bplay').click());
+await b.disconnect();

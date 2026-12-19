@@ -270,6 +270,7 @@ async function music_() {
         wv.setAttribute('src', src);
         wv.setAttribute('partition', 'persist:vellium');
         wv.setAttribute('allowpopups', '');
+        wv.addEventListener('dom-ready', () => { wv.__ready = true; if (wv.__muteWanted != null) try { wv.setAudioMuted(wv.__muteWanted); } catch (e) {} }, { once: true });
         $('#ytwebwrap').appendChild(wv);
         return wv;
       };
@@ -295,6 +296,9 @@ async function music_() {
     }
   }
   const pauseYtWeb = () => { if (ytWeb) try { ytWeb.executeJavaScript("document.querySelectorAll('video').forEach(v => v.pause())"); } catch (e) {} };
+  // a webview only accepts loadURL/setAudioMuted once it's ready; before that, set src / remember the mute
+  const openIn = (wv, url) => { if (wv.__ready) wv.loadURL(url); else wv.setAttribute('src', url); };
+  const muteWv = (wv, on) => { wv.__muteWanted = on; if (wv.__ready) try { wv.setAudioMuted(on); } catch (e) {} };
   const jsOn = (wv, code) => { try { return wv.executeJavaScript(code).catch(() => null); } catch (e) { return Promise.resolve(null); } };
   // Preload: the next YouTube song in the queue loads in the hidden spare player, muted and held
   // paused near the start, so when it's its turn the players swap and it starts instantly.
@@ -308,17 +312,21 @@ async function music_() {
     }
     if (!next || !next.yt || (cur() && cur().yt === next.yt)) return;
     ytPane();
+    if (ytSpare.preloadId === next.yt) return; // already preloading this one: leave its timer alone
     clearInterval(preloadTimer);
-    if (ytSpare.preloadId === next.yt) return;
+    muteWv(ytSpare, true); // can never be heard while it's the spare
     ytSpare.preloadId = next.yt;
     ytSpare.preloadReady = false;
-    ytSpare.loadURL(`https://www.youtube.com/watch?v=${next.yt}`);
+    openIn(ytSpare, `https://www.youtube.com/watch?v=${next.yt}`);
     parkYt();
     let tries = 0;
     preloadTimer = setInterval(async () => {
       if (++tries > 60) return clearInterval(preloadTimer);
       // keep it muted + paused; let it buffer a few seconds first so it starts instantly later
-      const r = await jsOn(ytSpare, `(() => { const v = ${YT_VIDEO}; if (!v) return 0; v.muted = true; if (!document.querySelector('.ad-showing') && v.currentTime > 0.5) { v.pause(); v.currentTime = 0; return 2; } return 1; })()`);
+      const r = await jsOn(ytSpare, `(() => { const v = ${YT_VIDEO}; if (!v) return 0; v.muted = true;
+        const buffered = v.buffered.length ? v.buffered.end(0) : 0;
+        if (!document.querySelector('.ad-showing') && v.readyState >= 3 && (v.currentTime > 0.3 || buffered > 3)) { v.pause(); v.currentTime = 0; return 2; }
+        return 1; })()`);
       if (r === 2) { ytSpare.preloadReady = true; clearInterval(preloadTimer); }
     }, 500);
   }
@@ -393,16 +401,17 @@ async function music_() {
         [ytWeb, ytSpare] = [ytSpare, ytWeb];
         ytWeb.classList.remove('spare'); ytSpare.classList.add('spare');
         ytWeb.preloadId = null; ytSpare.preloadId = null;
+        muteWv(ytWeb, false); muteWv(ytSpare, true);
         jsOn(ytWeb, `(() => { const v = ${YT_VIDEO}; if (v) { v.muted = false; v.currentTime = 0; v.play(); } })()`);
         yt.startedAt = 0; // nothing to wait for
         ytUpdate();
-      } else ytWeb.loadURL(`https://www.youtube.com/watch?v=${s.yt}`);
+      } else { muteWv(ytWeb, false); openIn(ytWeb, `https://www.youtube.com/watch?v=${s.yt}`); }
     } else {
       pauseYtWeb();
       audio.src = s.url; audio.play();
     }
     parkYt();
-    setTimeout(preloadNext, 2500);
+    setTimeout(preloadNext, 800);
   }
   function togglePlay() {
     if (idx < 0) return playFrom(viewSongs().length ? viewSongs() : songs, 0);
