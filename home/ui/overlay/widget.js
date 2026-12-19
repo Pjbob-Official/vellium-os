@@ -365,8 +365,14 @@ async function music_() {
     if (ours) {
       yt.playing = !v.p; yt.t = v.ad ? 0 : v.t; yt.d = v.ad ? 0 : (isFinite(v.d) ? v.d : 0);
       playBtn(); progress();
-      if (v.e && yt.endedFor !== cur().yt) { yt.endedFor = cur().yt; step(1); }
+      // auto-play the next song: at the end, or in its last moment (polling can miss the exact end)
+      const nearEnd = !v.ad && yt.d > 5 && yt.t >= yt.d - 0.8;
+      if ((v.e || nearEnd) && yt.endedFor !== cur().yt) { yt.endedFor = cur().yt; step(1); }
       return;
+    }
+    // YouTube jumped to its own "up next" video after our song finished: play OUR next song instead
+    if (cur() && cur().yt && yt.endedFor !== cur().yt && yt.d > 5 && yt.t >= yt.d - 10 && Date.now() - (yt.startedAt || 0) > 4000) {
+      yt.endedFor = cur().yt; step(1); return;
     }
     if (v.p) return;
     if (Date.now() - (yt.startedAt || 0) < 4000) return pauseYtWeb(); // our song is still loading: whatever plays now is leftover
