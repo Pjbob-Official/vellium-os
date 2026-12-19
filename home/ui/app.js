@@ -433,6 +433,7 @@ $('#intro').onclick = endIntro;
   S.perf = await api.getPerf();
   $('#perfChip').classList.toggle('on', S.perf);
   $('#perfChip').onclick = togglePerf;
+  document.querySelector('.brand').onclick = () => { if (introPlaying) endIntro(); navTo('home'); }; // logo = main page
   renderRail();
   renderHome();
   document.getElementById('home').classList.add('show');

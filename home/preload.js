@@ -1,5 +1,5 @@
 // Bridges the UI's window.vellium calls to the main process (backend, settings, overlay).
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = method => (...args) => ipcRenderer.invoke('vellium', method, args);
 contextBridge.exposeInMainWorld('vellium', {
   getSystem: call('getSystem'), getLibrary: call('getLibrary'), getMade: call('getMade'), getAllApps: call('getAllApps'), files: call('files'), getMusic: call('getMusic'),
@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('vellium', {
   getPlaylists: call('getPlaylists'), savePlaylists: call('savePlaylists'), ytSearch: call('ytSearch'),
   getPerf: call('getPerf'), setPerf: call('setPerf'), getSettings: call('getSettings'), saveSettings: call('saveSettings'),
   power: call('power'),
+  startDrag: paths => ipcRenderer.send('vellium:startDrag', paths),
+  pathForFile: f => { try { return webUtils.getPathForFile(f); } catch (e) { return ''; } },
   onFocus: fn => ipcRenderer.on('vellium:focus', () => fn()),
   onSettings: fn => ipcRenderer.on('vellium:settings', (_e, s) => fn(s)),
   onNewTab: fn => ipcRenderer.on('vellium:newtab', (_e, url) => fn(url)),

@@ -8,7 +8,8 @@
   .dock.left { transform: translateX(-120%); opacity: 0; }
   .dock.right { transform: translateX(120%); opacity: 0; }
   .dock.in { transform: none; opacity: 1; }
-  .dock canvas { width: 52px; height: 32px; margin-bottom: 4px; }
+  .dock canvas { width: 52px; height: 32px; margin-bottom: 4px; cursor: pointer; border-radius: 8px; }
+  .dock canvas:hover { background: var(--well); }
   .db { width: 64px; height: 56px; border-radius: 14px; flex-direction: column; gap: 3px; display: flex !important; align-items: center; justify-content: center; border: none; background: none; color: var(--dim); display: grid; place-items: center; cursor: pointer; position: relative; flex: none; }
   .db:hover { color: var(--text); background: var(--well); }
   .db.home { color: var(--accent); background: var(--accentSoft); box-shadow: inset 0 0 0 1px var(--accentEdge); }
@@ -63,6 +64,8 @@ async function render() {
     <div class="running">${running.map(a => `<button class="db app" data-app="${esc(a.id)}" title="${esc(a.name)}">${a.icon ? `<img src="${a.icon}">` : `<b>${esc(a.name[0])}</b>`}<span class="lb">${esc(a.name)}</span></button>`).join('')}</div>`;
   const c = document.getElementById('em');
   V.drawEmblem(c.getContext('2d'), c.width / 2, c.height / 2, c.height * 0.34, { gemGlow: 1, rim: 0.45 });
+  c.title = 'Vellium Home';
+  c.onclick = () => { ov.home('home'); ov.hideDock(); }; // the logo takes you to the main page
   dock.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { BTNS.find(x => x[0] === b.dataset.b)[3](); ov.hideDock(); });
   dock.querySelectorAll('[data-app]').forEach(b => b.onclick = () => {
     const a = running.find(x => x.id === b.dataset.app);

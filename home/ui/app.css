@@ -183,10 +183,9 @@ kbd { font-family: inherit; font-weight: 700; color: var(--text); border: 1px so
 .mtext small { color: var(--dim); font-size: 13.5px; }
 .mcard.missing { opacity: .45; }
 
-/* Mac desktop mode: the Vellium Dock replaces the side menu */
-body.desktop .rail { display: none; }
-body.desktop .page { left: 28px; }
-body.desktop .hint { right: 444px; }
+/* the logo in the top bar goes to the main page */
+.brand { cursor: pointer; border-radius: 10px; padding: 4px 8px; margin-left: -8px; }
+.brand:hover { background: var(--well); }
 
 /* text boxes: quiet focus (no bright ring, which reads as a white box in Obsidian) */
 .search:focus-within { border-color: var(--well2); background: var(--well); }

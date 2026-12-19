@@ -1,7 +1,7 @@
 // Vellium (Electron main): Home, the overlay (Option+Tab), and on the Mac the Vellium desktop:
 // a blank Vellium layer behind apps on every monitor, the macOS Dock + menu bar hidden, and the
 // Vellium Dock that slides in from the middle of the left/right screen edge.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, session } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, session, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require(process.platform === 'darwin' ? './backend/mac' : './backend/linux');
@@ -325,6 +325,13 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('media-started-playing', () => { playing.add(wc.id); pauseOthers(wc); });
   wc.on('media-paused', () => playing.delete(wc.id));
   wc.on('destroyed', () => playing.delete(wc.id));
+});
+
+// Vellium Files: drag files out into other apps (a real macOS/Linux file drag)
+ipcMain.on('vellium:startDrag', (e, paths) => {
+  const list = (Array.isArray(paths) ? paths : []).filter(p => typeof p === 'string' && fs.existsSync(p));
+  if (!list.length) return;
+  e.sender.startDrag({ file: list[0], files: list, icon: nativeImage.createFromPath(path.join(__dirname, 'ui', 'media', 'drag.png')) });
 });
 
 // browser widget: links that open a new window become a new tab in the same browser

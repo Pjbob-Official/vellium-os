@@ -187,17 +187,33 @@
       el.onclick = e => select(p, e, items);
       el.ondblclick = () => openItem(items.find(i => i.path === p));
       el.oncontextmenu = e => { e.preventDefault(); if (!F.sel.has(p)) { F.sel = new Set([p]); browser(); } menu(e.clientX, e.clientY, [...F.sel]); };
-      el.ondragstart = e => { if (!F.sel.has(p)) { F.sel = new Set([p]); } e.dataTransfer.setData('text/vellium-files', JSON.stringify([...F.sel])); e.dataTransfer.effectAllowed = 'copyMove'; };
+      // a real file drag: drop into any app (Discord, Chrome, Finder...) or onto a Vellium folder
+      el.ondragstart = e => {
+        if (!F.sel.has(p)) F.sel = new Set([p]);
+        if (api.startDrag) { e.preventDefault(); F.dragging = [...F.sel]; setTimeout(() => { F.dragging = null; }, 60000); api.startDrag(F.dragging); return; }
+        e.dataTransfer.setData('text/vellium-files', JSON.stringify([...F.sel])); e.dataTransfer.effectAllowed = 'copyMove';
+      };
     });
     body.querySelectorAll('[data-drop]').forEach(el => {
       if (!el.dataset.drop) return;
-      el.ondragover = e => { if (!e.dataTransfer.types.includes('text/vellium-files')) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move'; el.classList.add('drop'); };
+      el.ondragover = e => {
+        const t = e.dataTransfer.types;
+        if (!t.includes('text/vellium-files') && !t.includes('Files')) return;
+        e.preventDefault(); e.stopPropagation();
+        e.dataTransfer.dropEffect = e.altKey || !F.dragging ? 'copy' : 'move'; el.classList.add('drop');
+      };
       el.ondragleave = () => el.classList.remove('drop');
       el.ondrop = async e => {
         e.preventDefault(); e.stopPropagation(); el.classList.remove('drop');
-        const paths = JSON.parse(e.dataTransfer.getData('text/vellium-files') || '[]').filter(p => p !== el.dataset.drop);
+        let paths = JSON.parse(e.dataTransfer.getData('text/vellium-files') || '[]');
+        if (!paths.length && e.dataTransfer.files.length && api.pathForFile) paths = [...e.dataTransfer.files].map(f => api.pathForFile(f)).filter(Boolean);
+        paths = paths.filter(p => p !== el.dataset.drop);
         if (!paths.length) return;
-        try { await fx(e.altKey ? 'copy' : 'move', paths, el.dataset.drop); toast(`${e.altKey ? 'Copied' : 'Moved'} ${paths.length} item${paths.length > 1 ? 's' : ''} to ${base(el.dataset.drop)}`); } catch (er) { fail(er); }
+        // our own files move (Option = copy); files dragged in from other apps are copied
+        const ours = F.dragging && paths.every(p => F.dragging.includes(p));
+        const copy = e.altKey || !ours;
+        F.dragging = null;
+        try { await fx(copy ? 'copy' : 'move', paths, el.dataset.drop); toast(`${copy ? 'Copied' : 'Moved'} ${paths.length} item${paths.length > 1 ? 's' : ''} to ${base(el.dataset.drop)}`); } catch (er) { fail(er); }
         refresh();
       };
     });
