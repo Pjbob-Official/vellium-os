@@ -255,7 +255,7 @@ async function music_() {
 
   // YouTube: the real YouTube in a webview (kept alive so a video keeps playing when you switch
   // views). Vellium's buttons sit above it, and "Add to playlist" only shows on a video page.
-  let ytWeb = null;
+  let ytWeb = null, ytSpare = null, ytUpdate = () => {};
   const ytVideoId = url => { try { const u = new URL(url); if (u.hostname.endsWith('youtube.com')) return u.searchParams.get('v') || (u.pathname.match(/^\/shorts\/([\w-]{6,})/) || [])[1] || null; if (u.hostname === 'youtu.be') return u.pathname.slice(1) || null; } catch (e) {} return null; };
   function ytPane() {
     const pane = $('#ytpane');
@@ -264,18 +264,25 @@ async function music_() {
           <button class="tb" id="ytback" title="Back">${ICON('back')}</button><button class="tb" id="ytfwd" title="Forward">${ICON('fwd')}</button>
           <span class="yttitle" id="yttitle">YouTube</span><button class="btn metal" id="ytadd" hidden>${ICON('plus')}Add to playlist</button></div>
         <div class="ytweb" id="ytwebwrap"></div>`;
-      ytWeb = document.createElement('webview');
-      ytWeb.setAttribute('src', 'https://www.youtube.com');
-      ytWeb.setAttribute('partition', 'persist:vellium');
-      ytWeb.setAttribute('allowpopups', '');
-      $('#ytwebwrap').appendChild(ytWeb);
+      const make = src => {
+        const wv = document.createElement('webview');
+        wv.setAttribute('src', src);
+        wv.setAttribute('partition', 'persist:vellium');
+        wv.setAttribute('allowpopups', '');
+        $('#ytwebwrap').appendChild(wv);
+        return wv;
+      };
+      ytWeb = make('https://www.youtube.com');
+      ytSpare = make('about:blank');
+      ytSpare.classList.add('spare');
       const update = () => {
         let url = ''; try { url = ytWeb.getURL(); } catch (e) {}
         const id = ytVideoId(url);
         $('#ytadd').hidden = !id;
         $('#yttitle').textContent = id ? (ytWeb.getTitle() || '').replace(/ - YouTube$/, '') : 'YouTube';
       };
-      ['did-navigate', 'did-navigate-in-page', 'page-title-updated'].forEach(ev => ytWeb.addEventListener(ev, update));
+      ytUpdate = update;
+      for (const wv of [ytWeb, ytSpare]) ['did-navigate', 'did-navigate-in-page', 'page-title-updated'].forEach(ev => wv.addEventListener(ev, () => { if (wv === ytWeb) update(); }));
       $('#ytmine').onclick = () => go({ kind: 'all' });
       $('#ytback').onclick = () => ytWeb.canGoBack() && ytWeb.goBack();
       $('#ytfwd').onclick = () => ytWeb.canGoForward() && ytWeb.goForward();
@@ -287,6 +294,27 @@ async function music_() {
     }
   }
   const pauseYtWeb = () => { if (ytWeb) try { ytWeb.executeJavaScript("document.querySelectorAll('video').forEach(v => v.pause())"); } catch (e) {} };
+  const jsOn = (wv, code) => { try { return wv.executeJavaScript(code).catch(() => null); } catch (e) { return Promise.resolve(null); } };
+  // Preload: the next YouTube song in the queue loads in the hidden spare player, muted and held
+  // paused near the start, so when it's its turn the players swap and it starts instantly.
+  let preloadTimer = null;
+  function preloadNext() {
+    clearInterval(preloadTimer);
+    if (!ytSpare || shuffle || idx < 0 || !queue.length) return;
+    const next = queue[(idx + 1) % queue.length];
+    if (!next || !next.yt || next === cur()) return;
+    if (ytSpare.preloadId === next.yt) return;
+    ytSpare.preloadId = next.yt;
+    ytSpare.preloadReady = false;
+    ytSpare.loadURL(`https://www.youtube.com/watch?v=${next.yt}`);
+    let tries = 0;
+    preloadTimer = setInterval(async () => {
+      if (++tries > 60) return clearInterval(preloadTimer);
+      // keep it muted + paused; let it buffer a few seconds first so it starts instantly later
+      const r = await jsOn(ytSpare, `(() => { const v = ${YT_VIDEO}; if (!v) return 0; v.muted = true; if (!document.querySelector('.ad-showing') && v.currentTime > 0.5) { v.pause(); v.currentTime = 0; return 2; } return 1; })()`);
+      if (r === 2) { ytSpare.preloadReady = true; clearInterval(preloadTimer); }
+    }, 500);
+  }
   // the main process calls this when something in another Vellium window starts playing
   window.__velliumPause = () => { audio.pause(); pauseYtWeb(); yt.playing = false; playBtn(); };
 
@@ -349,12 +377,23 @@ async function music_() {
       audio.pause();
       ytPane();
       yt.t = 0; yt.d = 0; yt.id = s.yt; yt.endedFor = null; yt.startedAt = Date.now();
-      ytWeb.loadURL(`https://www.youtube.com/watch?v=${s.yt}`);
+      if (ytSpare && ytSpare.preloadId === s.yt) {
+        // preloaded: swap players and play straight away
+        clearInterval(preloadTimer);
+        pauseYtWeb();
+        [ytWeb, ytSpare] = [ytSpare, ytWeb];
+        ytWeb.classList.remove('spare'); ytSpare.classList.add('spare');
+        ytWeb.preloadId = null; ytSpare.preloadId = null;
+        jsOn(ytWeb, `(() => { const v = ${YT_VIDEO}; if (v) { v.muted = false; v.currentTime = 0; v.play(); } })()`);
+        yt.startedAt = 0; // nothing to wait for
+        ytUpdate();
+      } else ytWeb.loadURL(`https://www.youtube.com/watch?v=${s.yt}`);
     } else {
       pauseYtWeb();
       audio.src = s.url; audio.play();
     }
     parkYt();
+    setTimeout(preloadNext, 2500);
   }
   function togglePlay() {
     if (idx < 0) return playFrom(viewSongs().length ? viewSongs() : songs, 0);

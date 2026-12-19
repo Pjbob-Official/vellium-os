@@ -317,7 +317,8 @@ function pauseOthers(src) {
     if (id === src.id) continue;
     const o = webContents.fromId(id);
     if (!o || o.isDestroyed()) { playing.delete(id); continue; }
-    if (o.hostWebContents === src || src.hostWebContents === o) continue;
+    // a window and its own webviews (e.g. Music's player + its preload player) sort themselves out
+    if (o.hostWebContents === src || src.hostWebContents === o || (o.hostWebContents && o.hostWebContents === src.hostWebContents)) continue;
     o.executeJavaScript("window.__velliumPause ? window.__velliumPause() : document.querySelectorAll('video, audio').forEach(m => m.pause())").catch(() => {});
   }
 }

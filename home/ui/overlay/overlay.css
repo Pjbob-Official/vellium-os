@@ -231,3 +231,6 @@ body.silver .lt.app img.appicon { filter: grayscale(1) brightness(1.18) contrast
 .srow .more[data-rm] { opacity: .45; }
 .srow:hover .more[data-rm] { opacity: 1; }
 .srow .more[data-rm]:hover { color: #ff6b6b; }
+
+/* hidden spare YouTube player that preloads the next song (kept rendered so it really loads) */
+.ytweb webview.spare { visibility: hidden; pointer-events: none; z-index: -1; }
